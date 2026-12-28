@@ -7,6 +7,7 @@ import { cn } from '@/lib/cn'
 import { useAuth } from '@/auth/useAuth'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import { FieldLabel, TextInput } from '@/components/ui/Field'
+import { Pagination, usePaged } from '@/components/ui/Pagination'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card, Panel } from '@/components/ui/Panel'
 import { BORROWING } from '@/config/barangay'
@@ -24,6 +25,7 @@ export function InventoryPage() {
   const actor = useDocActor()!
   const [tick, setTick] = useState(0)
   const items = useAsync(listEquipment, [tick]).data
+  const paged = usePaged(items ?? [])
   const [adding, setAdding] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
@@ -54,7 +56,7 @@ export function InventoryPage() {
             </tr>
           </thead>
           <tbody>
-            {(items ?? []).map((e) => {
+            {paged.slice.map((e) => {
               const st = equipmentStatus(e)
               return (
                 <tr key={e.id} onClick={() => setOpenId(e.id)} className="cursor-pointer border-t border-line-soft first:border-t-0 hover:bg-sky-50/60">
@@ -75,7 +77,7 @@ export function InventoryPage() {
 
         {/* Phones: settings-style list */}
         <ul className="divide-y divide-line-soft md:hidden">
-          {(items ?? []).map((e) => {
+          {paged.slice.map((e) => {
             const st = equipmentStatus(e)
             const flag = st.overdue > 0 || e.missingQty > 0
             return (
@@ -92,6 +94,7 @@ export function InventoryPage() {
             )
           })}
         </ul>
+        <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={paged.setPage} noun="items" />
       </Card>
       {(items ?? []).some((e) => e.history.length > 0) && <Panel className="mt-4" title="Inventory history">
         <ul className="space-y-1.5 text-[length:calc(14.5px*var(--fs))]">

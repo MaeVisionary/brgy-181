@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { TextArea } from '@/components/ui/Field'
+import { Pagination, usePaged } from '@/components/ui/Pagination'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card } from '@/components/ui/Panel'
 import { getDocumentType } from '@/documents/catalog'
@@ -31,6 +32,7 @@ export function ApprovalsPage() {
   const docs = useAsync(() => listRequests(actor), [actor, tick]).data
   const [done, setDone] = useState<{ ref: string; text: string }[]>([])
   const queue = docs?.filter((d) => d.status === 'pending_approval' || d.status === 'for_assessment') ?? null
+  const paged = usePaged(queue ?? [], 5)
 
   return (
     <>
@@ -48,7 +50,7 @@ export function ApprovalsPage() {
         <Card><EmptyState icon={<Inbox className="size-5" />} title="Nothing to approve" body="New requests appear here once the Secretary forwards them." /></Card>
       ) : (
         <div className="space-y-3">
-          {queue.map((r) => (
+          {paged.slice.map((r) => (
             <ApprovalCard
               key={r.id}
               req={r}
@@ -59,6 +61,7 @@ export function ApprovalsPage() {
               }}
             />
           ))}
+          <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={paged.setPage} noun="requests" quiet className="rounded-[var(--radius-card)] border border-line bg-surface" />
         </div>
       )}
     </>

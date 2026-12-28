@@ -4,6 +4,7 @@ import { StatusLabel } from '@/components/ui/StatusLabel'
 import { documentStatusForResident } from '@/lib/residentStatus'
 import { ButtonLink } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { Pagination, usePaged } from '@/components/ui/Pagination'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card } from '@/components/ui/Panel'
 import { getDocumentType } from '@/documents/catalog'
@@ -17,6 +18,7 @@ export function MyRequestsPage() {
   const actor = useDocActor()
   const { data: all, loading } = useAsync(() => listRequests(actor!), [actor])
   const data = all?.filter((r) => getDocumentType(r.typeId).category !== 'case')
+  const paged = usePaged(data ?? [])
 
   return (
     <>
@@ -45,7 +47,7 @@ export function MyRequestsPage() {
           />
         ) : (
           <ul>
-            {data.map((r) => (
+            {paged.slice.map((r) => (
               <li key={r.id} className="border-b border-line-soft last:border-0">
                 <Link to={`/my/documents/${r.id}`} className="flex flex-wrap items-center gap-3 px-4 py-4 hover:bg-sky-50 sm:flex-nowrap sm:px-5">
                   <span className="min-w-0 flex-1">
@@ -61,6 +63,7 @@ export function MyRequestsPage() {
             ))}
           </ul>
         )}
+        <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={paged.setPage} noun="requests" quiet />
       </Card>
     </>
   )

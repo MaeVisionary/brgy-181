@@ -4,6 +4,7 @@ import { useAuth } from '@/auth/useAuth'
 import { exportExcel, exportPdf, type ReportOutput } from '@/analytics/exporters'
 import { Button } from '@/components/ui/Button'
 import { TextInput } from '@/components/ui/Field'
+import { Pagination, useLocalPaged } from '@/components/ui/Pagination'
 import { Card } from '@/components/ui/Panel'
 import { BARANGAY } from '@/config/barangay'
 import { ROLES } from '@/config/permissions'
@@ -19,6 +20,8 @@ import { STAGE_LABEL, listCases } from '@/services/caseService'
 import { listRequests } from '@/services/documentService'
 import { equipmentStatus, listBorrowings, listEquipment, returnState } from '@/services/equipmentService'
 import { ActionStack } from '@/components/ui/ActionStack'
+
+const NO_ROWS: ReportOutput['rows'] = []
 
 type ReportId = 'documents' | 'complaints' | 'borrowing' | 'equipment' | 'personnel' | 'fees'
 
@@ -174,6 +177,8 @@ export function ServiceReports() {
       rows: paid.map((d) => [d.payment!.orNo, formatDate(d.payment!.at), getDocumentType(d.typeId).name, d.requesterName, d.payment!.amount.toFixed(2), userName(d.payment!.byUserId)]),
     }
   }, [id, from, to, docs, cases, borrowings, equipment, user])
+  // The preview is paged; exports always contain every row.
+  const paged = useLocalPaged(output?.rows ?? NO_ROWS, 15)
 
   const doExport = async (kind: 'pdf' | 'xlsx') => {
     if (!output || !user) return
@@ -246,7 +251,7 @@ export function ServiceReports() {
             ) : (
               <>
               <ul className="mt-4 divide-y divide-line-soft border-y border-line-soft md:hidden">
-                {output.rows.slice(0, 50).map((r, i) => (
+                {paged.slice.map((r, i) => (
                   <li key={i} className="py-2.5">
                     <p className="text-[length:calc(15px*var(--fs))] font-semibold text-navy-900">{r[0]}</p>
                     <p className="text-[length:calc(13.5px*var(--fs))] text-ink-muted">{r.slice(1).map((v, j) => `${output.columns[j + 1]}: ${v}`).join(' · ')}</p>
@@ -257,7 +262,7 @@ export function ServiceReports() {
                 <table className="w-full min-w-[640px] text-[length:calc(14.5px*var(--fs))]">
                   <thead><tr className="bg-surface-muted text-left">{output.columns.map((c) => <th key={c} className="label-caps px-3 py-2 whitespace-nowrap">{c}</th>)}</tr></thead>
                   <tbody>
-                    {output.rows.slice(0, 50).map((r, i) => (
+                    {paged.slice.map((r, i) => (
                       <tr key={i} className="border-t border-line-soft">{r.map((v, j) => <td key={j} className="px-3 py-2 text-navy-900">{v}</td>)}</tr>
                     ))}
                   </tbody>
@@ -265,7 +270,7 @@ export function ServiceReports() {
               </div>
               </>
             )}
-            {output.rows.length > 50 && <p className="mt-2 text-[length:calc(14px*var(--fs))] text-ink-muted">Showing 50 of {output.rows.length} rows. Export to see all.</p>}
+            <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={paged.setPage} noun="rows" className="border-t-0" />
             {output.note && <p className="mt-2 text-[length:calc(14px*var(--fs))] text-ink-muted">{output.note}</p>}
           </>
         )}

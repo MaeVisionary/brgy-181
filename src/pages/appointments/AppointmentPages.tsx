@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Button, ButtonLink, IconButton, buttonClass } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
 import { FieldLabel, Select, TextArea, TextInput } from '@/components/ui/Field'
+import { Pagination, usePaged } from '@/components/ui/Pagination'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card, Panel } from '@/components/ui/Panel'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -339,10 +340,12 @@ export function MyAppointmentsPage() {
   const todo = items?.filter(needsResident) ?? []
   const upcoming = items?.filter((a) => ['confirmed', 'reschedule_requested'].includes(a.status)) ?? []
   const past = items?.filter((a) => ['completed', 'cancelled'].includes(a.status)).reverse() ?? []
+  const pastPaged = usePaged(past)
   const when = (a: Appointment) => (a.date ? `${dateLong(a.date)} · ${formatTime(a.time)}` : needsResident(a) ? 'Choose a date and time' : 'No time was set')
-  const section = (title: string, list: Appointment[]) => list.length > 0 && (
+  const section = (title: string, list: Appointment[], pager?: React.ReactNode) => list.length > 0 && (
     <Panel key={title} className="mb-4" title={title} bodyClassName="px-0 py-0">
       <ul className="divide-y divide-line-soft">{list.map((a) => <AppointmentRow key={a.id} to={`/my/appointments/${a.id}`} title={listTitle(a)} when={when(a)} status={APPOINTMENT_STATUS_LABEL[a.status]} tone={STATUS_TONE[a.status]} />)}</ul>
+      {pager}
     </Panel>
   )
   return (
@@ -360,7 +363,7 @@ export function MyAppointmentsPage() {
                 <ul className="divide-y divide-line-soft">{hearings.map((h) => <AppointmentRow key={h.id} to={`/my/complaints/${h.caseId}`} title={h.label} when={`${dateLong(h.date)} · ${formatTime(h.time)}`} status="Scheduled" tone="info" />)}</ul>
               </Panel>
             )}
-            {section('Past', past)}
+            {section('Past', pastPaged.slice, <Pagination page={pastPaged.page} pages={pastPaged.pages} total={pastPaged.total} size={pastPaged.size} onPage={pastPaged.setPage} noun="visits" quiet />)}
           </>
         )}
     </>

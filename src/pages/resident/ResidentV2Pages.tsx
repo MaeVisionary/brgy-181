@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/auth/useAuth'
 import { TransitionPanel } from '@/components/documents/TransitionPanel'
 import { Button } from '@/components/ui/Button'
+import { Pagination, usePaged } from '@/components/ui/Pagination'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card } from '@/components/ui/Panel'
 import { BARANGAY_CONTACT, KP } from '@/config/barangay'
@@ -61,11 +62,13 @@ export function MyTransactionsPage() {
   const count = (k: 'all' | TransactionKind) => (all ?? []).filter((t) => k === 'all' || t.kind === k).length
   const inKind = (all ?? []).filter((t) => kind === 'all' || t.kind === kind)
   const shown = inKind.filter((t) => !status || t.status === status)
+  const paged = usePaged(shown)
   // Only statuses that belong to this type and actually occur, with counts.
   const order: readonly ResidentStatus[] = kind === 'all' ? ALL_RESIDENT_STATUSES : STATUSES_BY_KIND[kind]
   const statusOptions = order.map((s) => [s, inKind.filter((t) => t.status === s).length] as const).filter(([, n]) => n > 0)
   const set = (patch: Record<string, string>) => {
     const next = new URLSearchParams(params)
+    next.delete('page')
     for (const [k, v] of Object.entries(patch)) if (v && v !== 'all') next.set(k, v); else next.delete(k)
     setParams(next, { replace: true })
   }
@@ -125,7 +128,8 @@ export function MyTransactionsPage() {
           </div>
         ) : (
           <>
-            <TransactionList items={shown} showType={kind === 'all'} />
+            <TransactionList items={paged.slice} showType={kind === 'all'} />
+            <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={paged.setPage} noun="transactions" quiet />
           </>
         )}
       </Card>

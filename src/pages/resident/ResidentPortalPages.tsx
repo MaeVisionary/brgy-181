@@ -9,6 +9,7 @@ import { StatusLabel } from '@/components/ui/StatusLabel'
 import { caseStageForResident, documentStatusForResident } from '@/lib/residentStatus'
 import { Badge } from '@/components/ui/Badge'
 import { Button, ButtonLink } from '@/components/ui/Button'
+import { Pagination, usePaged } from '@/components/ui/Pagination'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card, Panel } from '@/components/ui/Panel'
 import { getDocumentType } from '@/documents/catalog'
@@ -134,13 +135,15 @@ export function MyComplaintsPage() {
   const actor = useDocActor()!
   const docs = useAsync(() => listRequests(actor), [actor]).data?.filter((d) => getDocumentType(d.typeId).category === 'case') ?? []
   const cases = useAsync(() => listCases(actor), [actor]).data ?? []
+  const paged = usePaged(cases)
   return (
     <>
       <PageHeader title="My Complaints and Reports" actions={<ButtonLink to="/my/complaints/new" icon={<Plus className="size-4" />}>File a report</ButtonLink>} />
       <Panel title="My complaints" bodyClassName="px-0 py-0">
         {cases.length === 0 ? <p className="px-5 py-6 text-[length:calc(15px*var(--fs))] text-ink-muted">No complaints yet.</p> : (
-          <ul>{cases.map((c) => <li key={c.id} className="border-b border-line-soft last:border-0"><Link to={`/my/complaints/${c.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-sky-50"><span className="min-w-0"><span className="block truncate text-[length:calc(15px*var(--fs))] font-semibold text-navy-900">{c.nature}</span><span className="block text-[length:calc(14px*var(--fs))] text-ink-muted">{c.caseNo} · {formatDate(c.filedAt)}</span></span><StatusLabel status={caseStageForResident(c.stage)} /></Link></li>)}</ul>
+          <ul>{paged.slice.map((c) => <li key={c.id} className="border-b border-line-soft last:border-0"><Link to={`/my/complaints/${c.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-sky-50"><span className="min-w-0"><span className="block truncate text-[length:calc(15px*var(--fs))] font-semibold text-navy-900">{c.nature}</span><span className="block text-[length:calc(14px*var(--fs))] text-ink-muted">{c.caseNo} · {formatDate(c.filedAt)}</span></span><StatusLabel status={caseStageForResident(c.stage)} /></Link></li>)}</ul>
         )}
+        <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={paged.setPage} noun="complaints" quiet />
       </Panel>
       <MyConcernsList />
       {/* Reports filed through the earlier online forms stay viewable. */}
@@ -158,13 +161,14 @@ export function MyBorrowingPage() {
   const actor = useDocActor()!
   const [params] = useSearchParams()
   const list = useAsync(() => listBorrowings(actor), [actor]).data ?? []
+  const paged = usePaged(list)
   if (params.get('new') === '1') return <Navigate to="/my/borrowing/new" replace />
   return (
     <>
       <PageHeader title="Equipment Borrowing" actions={<ButtonLink to="/my/borrowing/new" icon={<Plus className="size-4" />}>New request</ButtonLink>} />
       <Card className="divide-y divide-line-soft">
         {list.length === 0 && <p className="px-5 py-6 text-[length:calc(16px*var(--fs))] text-ink-muted">No borrowing requests yet.</p>}
-        {list.map((b) => {
+        {paged.slice.map((b) => {
           const stage = borrowingStage(b)
           const when = b.status === 'released' && b.dueAt ? `Return by ${fmtDue(b.dueAt)}` : b.status === 'pending' ? (b.estimate?.readyBy ? `Estimated availability: ${formatDate(b.estimate.readyBy)}` : 'Availability being checked') : b.status === 'approved' || b.status === 'ready' ? 'Choose or keep your pickup time' : b.returnedAt ? `Returned ${formatDate(b.returnedAt)}` : `Date of use ${formatDate(b.dateOfUse)}`
           return (
@@ -177,6 +181,7 @@ export function MyBorrowingPage() {
             </Link>
           )
         })}
+        <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={paged.setPage} noun="requests" quiet />
       </Card>
     </>
   )

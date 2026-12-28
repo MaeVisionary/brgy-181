@@ -10,6 +10,7 @@ import { useAuth } from '@/auth/useAuth'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { FieldLabel, Select, TextArea, TextInput, FieldError } from '@/components/ui/Field'
+import { Pagination, usePaged } from '@/components/ui/Pagination'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card, Panel } from '@/components/ui/Panel'
 import { useAsync } from '@/hooks/useAsync'
@@ -46,6 +47,7 @@ export function BorrowingPage() {
   const [status, setStatus] = useUrlFilter<BorrowFilter>('status', '', BORROW_FILTER_VALUES)
   const [encoding, setEncoding] = useState(false)
   const rows = filterBorrowings(list ?? [], status)
+  const paged = usePaged(rows)
   return (
     <>
       <PageHeader
@@ -61,12 +63,12 @@ export function BorrowingPage() {
           {status && <span role="status" className="text-[length:calc(15.5px*var(--fs))] text-navy-900">Showing <strong>{rows.length}</strong></span>}
           {status && <button type="button" onClick={() => setStatus('')} className="inline-flex min-h-11 items-center text-[length:calc(15.5px*var(--fs))] font-semibold text-info hover:underline">Clear filter</button>}
         </div>
-        <RowList rows={rows.map((b) => { const rs = returnState(b); const st = b.status === 'released' ? RETURN_BADGE[rs] : BORROW_STATUS[b.status]; return { key: b.id, to: `/borrowing/${b.id}`, title: b.borrowerName, subtitle: `${b.refNo} · ${itemsText(b)}`, trailing: <Badge tone={st.tone}>{st.label}</Badge> } })} />
+        <RowList rows={paged.slice.map((b) => { const rs = returnState(b); const st = b.status === 'released' ? RETURN_BADGE[rs] : BORROW_STATUS[b.status]; return { key: b.id, to: `/borrowing/${b.id}`, title: b.borrowerName, subtitle: `${b.refNo} · ${itemsText(b)}`, trailing: <Badge tone={st.tone}>{st.label}</Badge> } })} />
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[820px] text-[length:calc(15px*var(--fs))]">
             <thead><tr className="bg-surface-muted text-left">{['Ref. no.', 'Borrower', 'Items', 'Date of use', 'Due / grace', 'Status'].map((h) => <th key={h} className="label-caps px-4 py-2.5">{h}</th>)}</tr></thead>
             <tbody>
-              {rows.map((b) => {
+              {paged.slice.map((b) => {
                 const rs = returnState(b)
                 return (
                   <tr key={b.id} onClick={() => navigate(`/borrowing/${b.id}`)} className="cursor-pointer border-t border-line-soft hover:bg-sky-50">
@@ -82,6 +84,7 @@ export function BorrowingPage() {
             </tbody>
           </table>
         </div>
+        <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={paged.setPage} noun="requests" />
       </Card>
     </>
   )

@@ -28,6 +28,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Select, TextInput } from '@/components/ui/Field'
+import { Pagination } from '@/components/ui/Pagination'
 import { Panel } from '@/components/ui/Panel'
 import { StatCard } from '@/components/ui/StatCard'
 import { BARANGAY } from '@/config/barangay'
@@ -307,15 +308,7 @@ export function SeniorTab() {
                 </tbody>
               </table>
             </div>
-            <div className="flex items-center justify-between border-t border-line-soft px-4 py-2.5 text-[length:calc(14.5px*var(--fs))] text-ink-muted">
-              <span>
-                {rows.length ? page * PAGE + 1 : 0}–{Math.min(rows.length, page * PAGE + PAGE)} of {rows.length}
-              </span>
-              <span className="flex gap-2">
-                <Button size="sm" variant="secondary" disabled={page === 0} onClick={() => setPage(Math.max(0, page - 1))}>Previous</Button>
-                <Button size="sm" variant="secondary" disabled={(page + 1) * PAGE >= rows.length} onClick={() => { setPage(Math.min(Math.max(0, Math.ceil(rows.length / PAGE) - 1), page + 1)); if (user && page === 0) audit(user, 'Viewed senior citizen records', 'Analytics') }}>Next</Button>
-              </span>
-            </div>
+            <Pagination page={page} pages={Math.max(1, Math.ceil(rows.length / PAGE))} total={rows.length} size={PAGE} noun="records" onPage={(p) => { setPage(p); if (user && page === 0) audit(user, 'Viewed senior citizen records', 'Analytics') }} />
           </>
         )}
       </Panel>

@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Badge } from '@/components/ui/Badge'
 import { ButtonLink } from '@/components/ui/Button'
 import { Select, TextInput } from '@/components/ui/Field'
+import { Pagination, usePaged } from '@/components/ui/Pagination'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card, Panel } from '@/components/ui/Panel'
 import { useAsync } from '@/hooks/useAsync'
@@ -31,6 +32,7 @@ export function CasesPage() {
   const removed = removedCaseIds()
   const needle = q.trim().toLowerCase()
   const rows = filterCases(cases ?? [], { stage, view }).filter((c) => (!needle || [c.caseNo, c.blotterNo, c.title, c.nature, ...c.complainants.map((p) => p.name), ...c.respondents.map((p) => p.name)].some((v) => v?.toLowerCase().includes(needle))))
+  const paged = usePaged(rows)
   const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'Asia/Manila' })
 
   return (
@@ -61,7 +63,7 @@ export function CasesPage() {
           <p className="px-5 py-8 text-center text-[length:calc(16px*var(--fs))] text-ink-muted">No cases found.</p>
         ) : (
           <ul className="divide-y divide-line-soft">
-            {rows.map((c) => {
+            {paged.slice.map((c) => {
               const next = c.hearings.filter((h) => h.status === 'scheduled').sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))[0]
               const late = mediationDay(c)?.overdue
               return (
@@ -85,6 +87,7 @@ export function CasesPage() {
             })}
           </ul>
         )}
+        <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={paged.setPage} noun="cases" />
       </Card>
     </>
   )
@@ -97,6 +100,8 @@ export function HearingsPage() {
   const cases = useAsync(() => listCases(actor), [actor]).data
   const upcoming = cases ? upcomingHearings(cases) : []
   const past = (cases ?? []).flatMap((c) => c.hearings.filter((h) => h.status === 'held').map((h) => ({ c, h }))).sort((a, b) => b.h.scheduledAt.localeCompare(a.h.scheduledAt))
+  const nextPaged = usePaged(upcoming, 5, 'upcoming')
+  const heldPaged = usePaged(past, 5, 'held')
   const Item = ({ c, h }: { c: (typeof upcoming)[number]['c']; h: (typeof upcoming)[number]['h'] }) => (
     <li className="border-b border-line-soft last:border-0">
       <button type="button" onClick={() => navigate(`/cases/${c.id}`)} className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-sky-50">
@@ -126,10 +131,12 @@ export function HearingsPage() {
       {cases && <HearingCalendar cases={cases} />}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Panel title="Upcoming" bodyClassName="px-0 py-0" icon={<CalendarClock className="size-[18px]" />}>
-          {upcoming.length === 0 ? <p className="px-5 py-6 text-[length:calc(15px*var(--fs))] text-ink-muted">No hearings scheduled.</p> : <ul>{upcoming.map((x) => <Item key={x.h.id} {...x} />)}</ul>}
+          {upcoming.length === 0 ? <p className="px-5 py-6 text-[length:calc(15px*var(--fs))] text-ink-muted">No hearings scheduled.</p> : <ul>{nextPaged.slice.map((x) => <Item key={x.h.id} {...x} />)}</ul>}
+          <Pagination page={nextPaged.page} pages={nextPaged.pages} total={nextPaged.total} size={nextPaged.size} onPage={nextPaged.setPage} noun="hearings" quiet />
         </Panel>
         <Panel title="Held" bodyClassName="px-0 py-0" icon={<Gavel className="size-[18px]" />}>
-          {past.length === 0 ? <p className="px-5 py-6 text-[length:calc(15px*var(--fs))] text-ink-muted">No hearings held yet.</p> : <ul>{past.map((x) => <Item key={x.h.id} {...x} />)}</ul>}
+          {past.length === 0 ? <p className="px-5 py-6 text-[length:calc(15px*var(--fs))] text-ink-muted">No hearings held yet.</p> : <ul>{heldPaged.slice.map((x) => <Item key={x.h.id} {...x} />)}</ul>}
+          <Pagination page={heldPaged.page} pages={heldPaged.pages} total={heldPaged.total} size={heldPaged.size} onPage={heldPaged.setPage} noun="hearings" quiet />
         </Panel>
       </div>
     </>

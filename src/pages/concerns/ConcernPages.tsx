@@ -6,6 +6,7 @@ import { Badge, type BadgeTone } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { FieldLabel, Select, TextArea, TextInput } from '@/components/ui/Field'
+import { Pagination, usePaged } from '@/components/ui/Pagination'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card, Panel } from '@/components/ui/Panel'
 import { StatCard } from '@/components/ui/StatCard'
@@ -91,6 +92,9 @@ export function ConcernsPage() {
     (!f.priority || i.priority === f.priority) &&
     (f.status === 'all' || (f.status === 'active' ? !['resolved', 'closed'].includes(i.status) : i.status === f.status)) &&
     (!f.category || i.category === f.category) && (!f.street || i.street === f.street) && (!f.assigned || i.assignedTo === f.assigned)), [issues, f])
+  const paged = usePaged(shown)
+  const queued = usePaged(queue, 5, 'queue')
+  const filter = (patch: Partial<typeof f>) => { setF({ ...f, ...patch }); paged.setPage(0) }
   if (!user) return null
   const count = (fn: (i: IssueView) => boolean) => (issues ? issues.filter(fn).length : null)
   const open = (i: IssueView) => !['resolved', 'closed'].includes(i.status)
@@ -110,22 +114,23 @@ export function ConcernsPage() {
       {manage && queue.length > 0 && (
         <Panel className="mt-4" title="Needs a decision" bodyClassName="px-0 py-0">
           <ul className="divide-y divide-line-soft">
-            {queue.map((s) => <ReviewRow key={s.id} s={s} issues={issues ?? []} onDone={reload} />)}
+            {queued.slice.map((s) => <ReviewRow key={s.id} s={s} issues={issues ?? []} onDone={reload} />)}
           </ul>
+          <Pagination page={queued.page} pages={queued.pages} total={queued.total} size={queued.size} onPage={queued.setPage} noun="reports" quiet />
         </Panel>
       )}
 
       <Panel className="mt-4" title="Issues" bodyClassName="px-0 py-0">
         <div className="grid grid-cols-2 gap-2 border-b border-line-soft px-4 py-3 sm:grid-cols-3 lg:grid-cols-5">
-          <Select aria-label="Priority" value={f.priority} onChange={(e) => setF({ ...f, priority: e.target.value })}><option value="">All priorities</option>{(['critical', 'high', 'normal', 'low'] as Priority[]).map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}</Select>
-          <Select aria-label="Status" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="active">Not resolved</option><option value="all">All statuses</option>{(Object.keys(ISSUE_STATUS_LABEL) as IssueStatus[]).map((s) => <option key={s} value={s}>{ISSUE_STATUS_LABEL[s]}</option>)}</Select>
-          <Select aria-label="Type" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}><option value="">All types</option>{CONCERN_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</Select>
-          <Select aria-label="Street" value={f.street} onChange={(e) => setF({ ...f, street: e.target.value })}><option value="">All streets</option>{AREAS.map((a) => <option key={a}>{a}</option>)}</Select>
-          <Select aria-label="Assigned to" value={f.assigned} onChange={(e) => setF({ ...f, assigned: e.target.value })}><option value="">Anyone</option>{staffList.map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}</Select>
+          <Select aria-label="Priority" value={f.priority} onChange={(e) => filter({ priority: e.target.value })}><option value="">All priorities</option>{(['critical', 'high', 'normal', 'low'] as Priority[]).map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}</Select>
+          <Select aria-label="Status" value={f.status} onChange={(e) => filter({ status: e.target.value })}><option value="active">Not resolved</option><option value="all">All statuses</option>{(Object.keys(ISSUE_STATUS_LABEL) as IssueStatus[]).map((s) => <option key={s} value={s}>{ISSUE_STATUS_LABEL[s]}</option>)}</Select>
+          <Select aria-label="Type" value={f.category} onChange={(e) => filter({ category: e.target.value })}><option value="">All types</option>{CONCERN_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</Select>
+          <Select aria-label="Street" value={f.street} onChange={(e) => filter({ street: e.target.value })}><option value="">All streets</option>{AREAS.map((a) => <option key={a}>{a}</option>)}</Select>
+          <Select aria-label="Assigned to" value={f.assigned} onChange={(e) => filter({ assigned: e.target.value })}><option value="">Anyone</option>{staffList.map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}</Select>
         </div>
         {issues === null ? <div className="h-32 animate-pulse" /> : shown.length === 0 ? <p className="px-5 py-6 text-[length:calc(16px*var(--fs))] text-ink-muted">{issues.length ? 'No issues match these filters.' : 'No community concerns yet.'}</p> : (
           <ul className="divide-y divide-line-soft">
-            {shown.map((i) => (
+            {paged.slice.map((i) => (
               <li key={i.id}>
                 <Link to={`/concerns/${i.id}`} className="flex min-h-[64px] items-center gap-3 px-5 py-3 hover:bg-sky-50 active:bg-sky-100">
                   <span className="min-w-0 flex-1">
@@ -142,6 +147,7 @@ export function ConcernsPage() {
             ))}
           </ul>
         )}
+        <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={paged.setPage} noun="issues" />
       </Panel>
 
       {insights && insights.totalIssues > 0 && (

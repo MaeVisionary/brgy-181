@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { FieldLabel, TextArea, TextInput } from '@/components/ui/Field'
+import { Pagination, usePaged } from '@/components/ui/Pagination'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card } from '@/components/ui/Panel'
 import { Timeline } from '@/components/ui/Timeline'
@@ -23,6 +24,7 @@ const nextAction = (q: RecoveryRequest) => ({ pending_review: 'Verify identity',
 export function AccountRecoveryPage() {
   const { user } = useAuth()
   const [items, setItems] = useState<RecoveryRequest[] | null>(null)
+  const paged = usePaged(items ?? [])
   useEffect(() => { if (user) listRecovery(user).then(setItems).catch(() => setItems([])) }, [user])
   return (
     <>
@@ -30,7 +32,7 @@ export function AccountRecoveryPage() {
       <Card className="overflow-hidden">
         {items === null ? <div className="h-24 animate-pulse" /> : items.length === 0 ? <p className="px-5 py-6 text-[length:calc(16px*var(--fs))] text-ink-nav">No recovery requests for you to review.</p> : (
           <ul className="divide-y divide-line-soft">
-            {items.map((q) => (
+            {paged.slice.map((q) => (
               <li key={q.id}>
                 <Link to={`/account-recovery/${q.id}`} className="flex min-h-[72px] items-center gap-3 px-4 py-3 hover:bg-sky-50 sm:px-5">
                   <span className="min-w-0 flex-1">
@@ -46,6 +48,7 @@ export function AccountRecoveryPage() {
             ))}
           </ul>
         )}
+        <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={paged.setPage} noun="requests" />
       </Card>
     </>
   )

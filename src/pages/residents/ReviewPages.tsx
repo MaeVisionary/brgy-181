@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { TextArea } from '@/components/ui/Field'
+import { Pagination, usePaged } from '@/components/ui/Pagination'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card } from '@/components/ui/Panel'
 import { formatDateTime, formatShortDate } from '@/lib/format'
@@ -554,6 +555,7 @@ export function RegistrationsPage() {
   }, [])
   const groups = registrationGroups(items ?? [])
   const shown = groups[tab]
+  const paged = usePaged(shown)
   return (
     <>
       <PageHeader title="Resident Registrations" />
@@ -567,7 +569,7 @@ export function RegistrationsPage() {
       {items === null ? <div className="h-32 animate-pulse rounded-[var(--radius-card)] bg-surface" /> : shown.length === 0 ? (
         <Card className="px-5 py-6 text-[length:calc(16px*var(--fs))] text-ink-nav">{tab === 'decided' ? 'No decided registrations.' : 'Nothing here.'}</Card>
       ) : (
-        <Card className="overflow-hidden"><ul className="divide-y divide-line-soft">{shown.map((r) => <RegistrationRow key={r.id} r={r} />)}</ul></Card>
+        <Card className="overflow-hidden"><ul className="divide-y divide-line-soft">{paged.slice.map((r) => <RegistrationRow key={r.id} r={r} />)}</ul><Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={paged.setPage} noun="registrations" /></Card>
       )}
       <VerificationPolicyPanel />
       <IdUpdates />
@@ -642,6 +644,7 @@ export function ChangeRequestsPage() {
   const toReview = (items ?? []).filter((c) => c.status === 'pending')
   const decided = (items ?? []).filter((c) => c.status !== 'pending' && c.decidedAt && new Date(c.decidedAt).getTime() >= since)
   const shown = tab === 'review' ? toReview : decided
+  const paged = usePaged(shown, 5)
   return (
     <>
       <PageHeader title="Record Update Requests" />
@@ -666,7 +669,7 @@ export function ChangeRequestsPage() {
         {items && shown.length === 0 && (
           <Card className="px-5 py-6 text-[length:calc(15px*var(--fs))] text-ink-muted">{tab === 'review' ? 'No requests waiting for review.' : `No requests decided in the last ${DECIDED_VISIBLE_DAYS} days.`}</Card>
         )}
-        {shown.map((c) => {
+        {paged.slice.map((c) => {
           const r = residentById(c.residentId)
           return (
             <Card key={c.id} className="grid grid-cols-1 gap-4 px-5 py-4 lg:grid-cols-[1.4fr_1fr]">
@@ -705,6 +708,7 @@ export function ChangeRequestsPage() {
             </Card>
           )
         })}
+        <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={paged.setPage} noun="requests" quiet className="rounded-[var(--radius-card)] border border-line bg-surface" />
       </div>
     </>
   )

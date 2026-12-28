@@ -7,6 +7,7 @@ import { FILTER_LABELS, applyFilters, deriveRows, type Filters } from '@/analyti
 import { exportExcel, exportPdf, type ReportOutput } from '@/analytics/exporters'
 import { SENIOR_REPORTS } from '@/analytics/reports'
 import { Button } from '@/components/ui/Button'
+import { Pagination, useLocalPaged } from '@/components/ui/Pagination'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card, Panel } from '@/components/ui/Panel'
 import { BARANGAY } from '@/config/barangay'
@@ -21,6 +22,7 @@ import { BUILTIN_REPORT_TEMPLATES, builtInTemplateUrl } from '@/config/reportTem
 import { ActionStack } from '@/components/ui/ActionStack'
 
 /** Reports already logged in this browser visit (see the effect below). */
+const NO_ROWS: ReportOutput['rows'] = []
 const loggedReports = new Set<string>()
 
 export function ReportsPage() {
@@ -51,6 +53,8 @@ export function ReportsPage() {
       ...built,
     }
   }, [dataset, reportingDate, filters, useFilters, def, locked, showPii, user])
+  // The preview is paged; exports always contain every row.
+  const paged = useLocalPaged(output?.rows ?? NO_ROWS, 15)
 
   useEffect(() => {
     if (!output || !user) return
@@ -177,30 +181,29 @@ export function ReportsPage() {
               )}
               {output.rows.length > 0 && (
                 <ul className="mt-4 divide-y divide-line-soft border-y border-line-soft md:hidden">
-                  {output.rows.slice(0, 50).map((r, i) => (
+                  {paged.slice.map((r, i) => (
                     <li key={i} className="py-2.5">
                       <p className="text-[length:calc(15px*var(--fs))] font-semibold text-navy-900">{r[0]}</p>
                       <p className="text-[length:calc(13.5px*var(--fs))] text-ink-muted">{r.slice(1).map((v, j) => `${output.columns[j + 1]}: ${v}`).join(' · ')}</p>
                     </li>
                   ))}
-                  {output.rows.length > 50 && <li className="py-2 text-[length:calc(14px*var(--fs))] text-ink-muted">Showing 50 of {output.rows.length}. Export to see all.</li>}
                 </ul>
               )}
               {output.rows.length > 0 && (
-                <div className="mt-4 hidden max-h-[420px] overflow-auto rounded-md border border-line-soft md:block">
+                <div className="mt-4 hidden overflow-x-auto rounded-md border border-line-soft md:block">
                   <table className="w-full text-[length:calc(14.5px*var(--fs))]">
-                    <thead className="sticky top-0 bg-surface-muted">
+                    <thead className="bg-surface-muted">
                       <tr className="text-left">{output.columns.map((c) => <th key={c} className="label-caps px-3 py-2 whitespace-nowrap">{c}</th>)}</tr>
                     </thead>
                     <tbody>
-                      {output.rows.slice(0, 200).map((r, i) => (
+                      {paged.slice.map((r, i) => (
                         <tr key={i} className="border-t border-line-soft">{r.map((v, j) => <td key={j} className="px-3 py-1.5 text-navy-900">{v}</td>)}</tr>
                       ))}
                     </tbody>
                   </table>
-                  {output.rows.length > 200 && <p className="px-3 py-2 text-[length:calc(14px*var(--fs))] text-ink-muted">Showing 200 of {output.rows.length} rows.</p>}
                 </div>
               )}
+              <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={paged.setPage} noun="rows" className="border-t-0" />
               <details className="mt-4 text-[length:calc(14px*var(--fs))]">
                 <summary className="cursor-pointer font-semibold text-ink-nav hover:text-navy-900">Report details</summary>
                 <label className="mt-2 flex items-center gap-2 text-navy-900">

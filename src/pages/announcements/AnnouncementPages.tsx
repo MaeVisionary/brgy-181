@@ -11,6 +11,7 @@ import { Button, ButtonLink } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { FieldLabel, Select, TextArea, TextInput } from '@/components/ui/Field'
+import { Pagination, usePaged } from '@/components/ui/Pagination'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card, Panel } from '@/components/ui/Panel'
 import { Timeline } from '@/components/ui/Timeline'
@@ -83,6 +84,7 @@ export function ResidentAnnouncementsPage() {
   const { user } = useAuth()
   const [items, setItems] = useState<(Announcement & { read: boolean })[] | null>(null)
   const [failed, setFailed] = useState(false)
+  const paged = usePaged(items ?? [])
   useEffect(() => { if (user) listPublished(user).then(setItems).catch(() => setFailed(true)) }, [user])
   return (
     <>
@@ -91,7 +93,7 @@ export function ResidentAnnouncementsPage() {
       {failed ? <Card><EmptyState title="Could not load announcements" body="Please check your connection and try again." /></Card>
         : items === null ? <div className="h-40 animate-pulse rounded-[var(--radius-card)] bg-surface" />
         : items.length === 0 ? <Card><EmptyState title="No announcements right now" /></Card> : (
-          <Card className="overflow-hidden"><AnnouncementRows items={items} /></Card>
+          <Card className="overflow-hidden"><AnnouncementRows items={paged.slice} /><Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={paged.setPage} noun="announcements" quiet /></Card>
         )}
     </>
   )
@@ -152,8 +154,9 @@ export function AnnouncementsAdminPage() {
   useEffect(() => { if (user) listAnnouncements(user).then(setItems).catch(() => setItems([])) }, [user])
   const count = (t: Tab) => (items ?? []).filter((a) => TAB_STATUSES[t].includes(a.status) || (t === 'pending' && !!a.revision)).length
   const shown = (items ?? []).filter((a) => TAB_STATUSES[tab].includes(a.status) || (tab === 'pending' && !!a.revision))
+  const paged = usePaged(shown)
   const tabBtn = (t: Tab, label: string) => (
-    <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`h-11 rounded-[var(--radius-control)] px-4 text-[length:calc(15.5px*var(--fs))] font-semibold whitespace-nowrap ${tab === t ? 'bg-navy-900 text-white' : 'border border-line bg-surface text-navy-900'}`}>
+    <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); paged.setPage(0) }} className={`h-11 rounded-[var(--radius-control)] px-4 text-[length:calc(15.5px*var(--fs))] font-semibold whitespace-nowrap ${tab === t ? 'bg-navy-900 text-white' : 'border border-line bg-surface text-navy-900'}`}>
       {label}{t !== 'all' && count(t) ? ` (${count(t)})` : ''}
     </button>
   )
@@ -166,7 +169,7 @@ export function AnnouncementsAdminPage() {
       {items === null ? <div className="h-32 animate-pulse rounded-[var(--radius-card)] bg-surface" /> : shown.length === 0 ? <Card><EmptyState title="Nothing here" /></Card> : (
         <Card className="overflow-hidden">
           <ul className="divide-y divide-line-soft">
-            {shown.map((a) => (
+            {paged.slice.map((a) => (
               <li key={a.id}>
                 <Link to={`/announcements/${a.id}`} className="flex min-h-[68px] items-center gap-3 px-5 py-3 hover:bg-sky-50">
                   <span className="min-w-0 flex-1">
@@ -180,6 +183,7 @@ export function AnnouncementsAdminPage() {
               </li>
             ))}
           </ul>
+          <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={paged.setPage} noun="announcements" />
         </Card>
       )}
     </>
