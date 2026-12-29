@@ -21,6 +21,7 @@ import { ALT_STATUS_LABEL, MIN_AGE, ageOn, altErrors, identifierTaken, matchReco
 import { useSteps } from '@/hooks/useSteps'
 import { AltVerificationStep, EMPTY_ALT, type AltForm } from './AltVerificationStep'
 import type { CheckResult, CivilStatus, ResidentRegistration, Sex } from '@/types/resident'
+import { Link } from 'react-router-dom'
 import { PublicLayout } from './PublicLayout'
 
 /**
@@ -357,6 +358,11 @@ export function RegisterPage() {
                   Your selfie is compared with the photo on your ID, the text on your ID is read to confirm your name, and your details are checked against the
                   barangay's resident records. If anything cannot be confirmed automatically, the Barangay Secretary reviews it. Your information is not shared
                   outside the barangay except as required by law. You may ask to see, correct or delete your information at the Barangay Hall.
+                </p>
+                {/* New tab, so what was typed here is not lost. */}
+                <p className="mt-3 text-ink-muted">
+                  Read the full <Link to="/privacy" target="_blank" className="font-semibold text-info underline">Privacy Notice</Link>. By creating an account you also agree to
+                  the <Link to="/terms" target="_blank" className="font-semibold text-info underline">Terms of Use</Link>. Both open in a new tab.
                 </p>
               </div>
               <label className="mt-5 flex items-start gap-3 text-[length:calc(16px*var(--fs))] text-navy-900">

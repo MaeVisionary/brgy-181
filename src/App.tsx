@@ -10,6 +10,7 @@ import { AppShell } from '@/components/layout/AppShell'
 import { allLeaves } from '@/config/navigation'
 import type { Permission, Portal } from '@/types/auth'
 import { HomePage } from '@/pages/public/HomePage'
+import { PrivacyPage, TermsPage } from '@/pages/public/LegalPages'
 import { PortalPage } from '@/pages/public/PortalPage'
 import { RoleLoginPage } from '@/pages/public/RoleLoginPage'
 import { ForgotPasswordPage } from '@/pages/public/ForgotPasswordPage'
@@ -74,6 +75,8 @@ export default function App() {
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/register/status" element={<RegistrationStatusPage />} />
       <Route path="/account-recovery/new" element={<RecoveryRequestPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/terms" element={<TermsPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       {DevMailboxPage && <Route path="/dev/mailbox" element={<Suspense fallback={null}><DevMailboxPage /></Suspense>} />}
       {DevPreviewPage && <Route path="/preview" element={<Suspense fallback={null}><DevPreviewPage /></Suspense>} />}

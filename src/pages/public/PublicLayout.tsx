@@ -1,3 +1,4 @@
+import { LegalLinks } from '@/components/layout/LegalLinks'
 import { TextSizeControl } from '@/components/layout/TextSizeControl'
 import { Menu, X } from '@/icons'
 import { useState, type ReactNode } from 'react'
@@ -102,9 +103,12 @@ export function PublicLayout({ children, minimal }: { children: ReactNode; minim
           </div>
         </div>
         <div className="border-t border-line-soft">
-          <p className="mx-auto max-w-[1400px] px-5 py-4 sm:px-8 lg:px-12 text-[length:calc(14px*var(--fs))] text-ink-muted sm:px-6">
-            © {new Date().getFullYear()} {BARANGAY.fullName}. Barangay 181 Information Management System.
-          </p>
+          <div className="mx-auto flex max-w-[1400px] flex-col gap-x-8 gap-y-1 px-5 py-3 sm:px-8 md:flex-row md:items-center md:justify-between lg:px-12">
+            <p className="text-[length:calc(14px*var(--fs))] text-ink-muted">
+              © {new Date().getFullYear()} {BARANGAY.fullName}. Barangay 181 Information Management System.
+            </p>
+            <LegalLinks className="shrink-0" />
+          </div>
         </div>
       </footer>
     </div>

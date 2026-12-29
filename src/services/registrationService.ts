@@ -10,6 +10,7 @@ import { hashPassword, passwordProblem, setCredential } from './credentialStore'
 import { ServiceError, mockRequest } from './mockApi'
 import { addResident } from './residentService'
 import { BARANGAY_CONTACT } from '@/config/barangay'
+import { LEGAL_VERSION } from '@/config/legal'
 import { ROLE_PERMISSIONS } from '@/config/permissions'
 import { mockNotifications } from '@/mocks/notifications'
 import { sendEmail, type EmailRecord } from './emailService'
@@ -33,7 +34,7 @@ import { MSG, errorSummary, hasErrors, isEmail, isMobile, yearProblem, type Erro
 
 const REG_KEY = 'bmis.registrations'
 const USER_KEY = 'bmis.registeredUsers'
-export const PRIVACY_NOTICE_VERSION = 'v1.0'
+export const PRIVACY_NOTICE_VERSION = LEGAL_VERSION
 export const MIN_AGE = 18
 
 function read<T>(key: string, fallback: T): T {

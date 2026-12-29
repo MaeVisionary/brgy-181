@@ -1,8 +1,9 @@
 import { toneForPath } from '@/icons/tones'
-import { ArrowRight, Building2, ClipboardList, FileText, Gavel, LogIn, MapPin, Package, UserCheck, UserPlus } from '@/icons'
+import { ArrowRight, Building2, ClipboardList, FileText, Gavel, Lock, LogIn, MapPin, Package, ShieldCheck, UserCheck, UserPlus } from '@/icons'
 import { BarangaySeal } from '@/components/layout/BarangaySeal'
 import { BARANGAY, BARANGAY_CONTACT, CHAIRMAN, SECRETARY, officialByPosition } from '@/config/barangay'
 import { cn } from '@/lib/cn'
+import { LegalLinks } from '@/components/layout/LegalLinks'
 import { useSmoothNavigate } from '@/lib/transition'
 import { PublicLayout } from './PublicLayout'
 
@@ -144,6 +145,31 @@ export function HomePage() {
               { icon: MapPin, title: 'Pickup', body: 'Claim your document at the Barangay 181 Hall.' },
             ]}
           />
+        </div>
+      </section>
+
+      {/* Privacy */}
+      <section id="privacy" className="scroll-mt-20 border-b border-line bg-canvas">
+        <div className="mx-auto max-w-[1400px] px-5 py-16 sm:px-8 lg:px-12">
+          <p className="label-caps text-navy-600">Data privacy</p>
+          <h2 className="mt-2 font-display text-[length:calc(30px*var(--fs))] font-extrabold text-navy-900">How we use your information</h2>
+          <p className="mt-3 max-w-[760px] text-[length:calc(16.5px*var(--fs))] leading-relaxed text-ink-nav">
+            {BARANGAY.name} handles your personal information under the Data Privacy Act of 2012 (Republic Act No. 10173).
+          </p>
+          <ul className="mt-8 grid grid-cols-1 gap-8 md:grid-cols-3">
+            {[
+              { icon: ClipboardList, title: 'Only what we need', body: 'We ask for your details, ID and selfie to confirm that you are a resident and to give you the service you requested.' },
+              { icon: Lock, title: 'Seen only by those who need it', body: 'Barangay personnel see only what their work needs. We do not sell your information, and we share it outside the barangay only when the law requires or allows it.' },
+              { icon: ShieldCheck, title: 'You have rights', body: 'You may ask to see, correct or delete your information, or object to how it is used. Visit or contact the Barangay Hall.' },
+            ].map(({ icon: Icon, title, body }) => (
+              <li key={title}>
+                <Icon className="size-6 text-navy-600" />
+                <p className="mt-3 font-display text-[length:calc(17.5px*var(--fs))] font-bold text-navy-900">{title}</p>
+                <p className="mt-1.5 text-[length:calc(15.5px*var(--fs))] leading-relaxed text-ink-nav">{body}</p>
+              </li>
+            ))}
+          </ul>
+          <LegalLinks className="mt-6 text-[length:calc(16px*var(--fs))]" />
         </div>
       </section>
 

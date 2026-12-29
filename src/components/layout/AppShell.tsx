@@ -15,6 +15,7 @@ import { TestAccountBar } from './TestAccountBar'
 import { isTestUser } from '@/config/testAccount'
 import { Sidebar } from './Sidebar'
 import { BottomNav } from './BottomNav'
+import { LegalLinks } from './LegalLinks'
 import { TextSizeControl } from './TextSizeControl'
 import { cleanupAbandoned } from '@/services/fileStore'
 import { useTrail } from '@/components/ui/BackLink'
@@ -154,6 +155,10 @@ export function AppShell() {
         <main id="main-scroll" className="min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
           <div className="mx-auto w-full max-w-[1600px]">
             <Outlet />
+            <footer className="mt-10 flex flex-col gap-x-8 border-t border-line pt-3 md:flex-row md:items-center md:justify-between print:hidden">
+              <p className="text-[length:calc(14px*var(--fs))] text-ink-muted">Personal information here is protected by the Data Privacy Act of 2012 (RA 10173).</p>
+              <LegalLinks className="shrink-0" />
+            </footer>
           </div>
         </main>
       </div>
