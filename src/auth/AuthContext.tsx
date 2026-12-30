@@ -1,7 +1,8 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { clearDraftsFor, purgeExpiredDrafts } from '@/lib/drafts'
 import { APP_CONFIG } from '@/config/app'
-import { ROLES, ROLE_PERMISSIONS } from '@/config/permissions'
+import { ROLES } from '@/config/permissions'
+import { permissionsOf } from '@/config/userRoles'
 import { testAccountOf } from '@/config/testAccount'
 import { createSession, findUser, signIn as signInRequest, type SignInInput } from '@/services/authService'
 import { audit } from '@/services/auditService'
@@ -79,7 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const permissions = useMemo<ReadonlySet<Permission>>(() => {
     if (!user) return new Set()
-    return new Set([...ROLE_PERMISSIONS[user.roleId], ...(user.extraPermissions ?? [])])
+    return permissionsOf(user)
   }, [user])
 
   const start = useCallback((next: Session | null, keep: boolean) => {
@@ -156,7 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // Drop per-session navigation history so Back cannot reopen protected pages.
           for (const k of Object.keys(sessionStorage)) if (k.startsWith('bmis.') && k !== EXPIRED_KEY) sessionStorage.removeItem(k)
         } catch { /* ignore */ }
-        window.location.replace(`${import.meta.env.BASE_URL.replace(/\/$/, '')}/portal`)
+        window.location.replace(`${import.meta.env.BASE_URL.replace(/\/$/, '')}/login`)
       },
       passwordChanged: () => session && start({ ...session, mustChangePassword: false }, remember),
       switchTestLevel: (role) => {

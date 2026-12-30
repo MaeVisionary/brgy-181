@@ -52,14 +52,10 @@ export function PublicLayout({ children, minimal }: { children: ReactNode; minim
           )}
           <div className={cn('flex shrink-0 items-center gap-1.5 sm:gap-2', minimal ? 'ml-auto' : 'ml-auto lg:ml-3')}>
             <TextSizeControl />
-            {!minimal && (
-              <button type="button" onClick={() => go('/register')} className="bmis-press ml-auto hidden min-h-11 items-center rounded-[var(--radius-control)] border border-line bg-surface px-4 text-[length:calc(15.5px*var(--fs))] font-semibold text-navy-900 hover:bg-surface-muted sm:inline-flex lg:ml-0">
-                Create account
-              </button>
-            )}
-            {!minimal && (
-              <button type="button" onClick={() => go('/portal')} className="bmis-press ml-auto inline-flex min-h-11 items-center rounded-[var(--radius-control)] bg-navy-900 px-3.5 text-[length:calc(15.5px*var(--fs))] font-semibold whitespace-nowrap text-white hover:bg-navy-800 sm:ml-0 sm:px-5">
-                Login
+            {/* The homepage already has its own Access the Portal button, so it is not repeated there. */}
+            {!minimal && pathname !== '/' && (
+              <button type="button" onClick={() => go('/login')} className="bmis-press ml-auto inline-flex min-h-11 items-center rounded-[var(--radius-control)] bg-navy-900 px-3.5 text-[length:calc(15.5px*var(--fs))] font-semibold whitespace-nowrap text-white hover:bg-navy-800 sm:ml-0 sm:px-5">
+                Access the Portal
               </button>
             )}
             {!minimal && (

@@ -1,4 +1,5 @@
 import { BARANGAY_CONTACT } from '@/config/barangay'
+import { hasAnyRole } from '@/config/userRoles'
 import { once } from '@/lib/idempotency'
 import { mockCases } from '@/mocks/cases'
 import { DEMO_RESIDENT_ID, mockChangeRequests, mockResidents } from '@/mocks/residents'
@@ -193,7 +194,7 @@ registerBookings(() => mockCases.flatMap((c) => c.hearings.filter((h) => h.statu
   hearingParticipants(c, h).map((staffId) => ({ id: h.id, staffId, ...manilaParts(h.scheduledAt), minutes: hearingRule(h)?.minutes ?? 60, buffer: hearingRule(h)?.buffer, service: h.kind === 'chairman_mediation' ? 'mediation' : 'conciliation', label: c.caseNo })))))
 
 /** Staff who may see or handle this kind of appointment: the service's roles (configurable) or the permission. */
-const mayHandle = (u: User, kind: AppointmentKind) => !!serviceRule(kind)?.roles.includes(u.roleId) || (!!APPOINTMENT_TYPES[kind].permission && can(u, APPOINTMENT_TYPES[kind].permission!))
+const mayHandle = (u: User, kind: AppointmentKind) => hasAnyRole(u, serviceRule(kind)?.roles ?? []) || (!!APPOINTMENT_TYPES[kind].permission && can(u, APPOINTMENT_TYPES[kind].permission!))
 const requireHandler = (u: User, a: { kind: AppointmentKind }) => { if (!mayHandle(u, a.kind)) throw new ServiceError('forbidden', 'You cannot manage this appointment.') }
 const isOwner = (a: Appointment, by: User) => (!!a.userId && a.userId === by.id) || (!!by.residentId && by.residentId === a.residentId)
 export const staffFor = (kind: AppointmentKind) => staffForService(kind, APPOINTMENT_TYPES[kind].permission).map((u) => u.id)
@@ -558,7 +559,7 @@ export const completeAppointment = (id: string, notes: string, by: User) => muta
   requireHandler(by, a)
   if (a.kind === 'correction_verification') throw new ServiceError('kind', 'Record the verification result instead.')
   // Outcomes of consultations are recorded by the official who holds them (the Punong Barangay), not by support staff.
-  if (!serviceRule(a.kind)?.roles.includes(by.roleId)) throw new ServiceError('forbidden', a.kind === 'community_concern' ? 'Only the Barangay Secretary records the outcome of this visit.' : 'Only the Punong Barangay records the outcome of this consultation.')
+  if (!hasAnyRole(by, serviceRule(a.kind)?.roles ?? [])) throw new ServiceError('forbidden', a.kind === 'community_concern' ? 'Only the Barangay Secretary records the outcome of this visit.' : 'Only the Punong Barangay records the outcome of this consultation.')
   if (!CONSULT_KINDS.includes(a.kind)) throw new ServiceError('kind', 'Finish this in the request itself (release or hand-over); the appointment then closes automatically.')
   if (!a.checkedInAt) throw new ServiceError('state', 'Check the resident in first.')
   if (notes.trim().length < 5) throw new ServiceError('notes', 'Write what happened and the next step.')

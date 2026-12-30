@@ -13,8 +13,8 @@ import { ABANDONED_UPLOAD_HOURS } from './uploads'
  * TO CONFIRM WITH THE BARANGAY before official use: the Data Protection Officer's
  * name, the contact details in barangay.ts, and the approved retention schedule.
  */
-export const LEGAL_VERSION = 'v1.1'
-export const LEGAL_UPDATED = 'December 28, 2026'
+export const LEGAL_VERSION = 'v1.2'
+export const LEGAL_UPDATED = 'December 29, 2026'
 
 export type LegalBlock = string | { list: string[] } | { rows: [string, string][] }
 export interface LegalSection { id: string; title: string; blocks: LegalBlock[] }
@@ -29,8 +29,8 @@ const CONTACT_ROWS: [string, string][] = [
 ]
 
 export const PRIVACY_NOTICE: LegalDoc = {
-  title: 'Privacy Notice',
-  intro: `${BARANGAY.fullName} respects your right to privacy. This notice explains what information we collect through this portal, why we need it, who can see it, and what you can ask us to do with it. It follows the Data Privacy Act of 2012 (Republic Act No. 10173).`,
+  title: 'Privacy Policy',
+  intro: `${BARANGAY.fullName} respects your right to privacy. This policy explains what information we collect through this portal, why we need it, who can see it, and what you can ask us to do with it. It follows the Data Privacy Act of 2012 (Republic Act No. 10173).`,
   sections: [
     {
       id: 'collect', title: 'What we collect', blocks: [
@@ -72,8 +72,18 @@ export const PRIVACY_NOTICE: LegalDoc = {
     },
     {
       id: 'automatic', title: 'Automatic checks when you register', blocks: [
-        'When you register online with an ID, the system reads the text on your ID, compares the photo on it with your selfie, and looks for you in the barangay’s records. If every check passes, your account is approved automatically.',
-        'The system does not reject anyone automatically. If something cannot be confirmed, the Barangay Secretary reviews it. You can also ask for a person to check your registration at the Barangay Hall.',
+        'When you register online with an ID, the system reads the text on your ID, compares the photo on it with your selfie, and looks for you in the barangay’s records.',
+        'These checks only help the Barangay Secretary, who reviews every registration and decides. The system never approves or rejects anyone by itself. You can also ask for a person to check your registration at the Barangay Hall.',
+      ],
+    },
+    {
+      id: 'ids', title: 'Your ID and selfie', blocks: [
+        { list: [
+          'We use them only to confirm who you are when you register, recover your account or correct your record.',
+          'The text and the face are read inside your own browser. The photos are not sent to any other company.',
+          'Only the Barangay Secretary and personnel allowed to verify residents can open them, and each time a registration is opened it is recorded in the activity log.',
+          'Your ID number, ID photo and selfie are never saved in unfinished forms.',
+        ] },
       ],
     },
     {
@@ -109,7 +119,7 @@ export const PRIVACY_NOTICE: LegalDoc = {
     },
     {
       id: 'device', title: 'What is saved on your device', blocks: [
-        'The portal saves a few things in your browser so that it works: your sign-in session, your text size, and unfinished forms. We do not use advertising or tracking cookies.',
+        'The portal always saves your sign-in session and security records in your browser, because it cannot work without them. Your text size and unfinished forms are saved only if you choose “Accept all” in the cookie notice. You can change this any time using “Cookie settings” at the bottom of the page. We do not use advertising or tracking cookies.',
         'This is a trial version of the system. For now, the registrations, requests and files you enter are also kept in the browser of the device you use, not on a barangay server. Please do not use real IDs or private details on a shared or public computer.',
       ],
     },
@@ -143,8 +153,8 @@ export const PRIVACY_NOTICE: LegalDoc = {
       ],
     },
     {
-      id: 'changes', title: 'Changes to this notice', blocks: [
-        'We may update this notice when our services or the law change. The version and date at the top of this page tell you when it was last updated.',
+      id: 'changes', title: 'Changes to this policy', blocks: [
+        'We may update this policy when our services or the law change. The version and date at the top of this page tell you when it was last updated.',
       ],
     },
   ],
@@ -238,7 +248,7 @@ export const TERMS_OF_USE: LegalDoc = {
     },
     {
       id: 'privacy', title: 'Your privacy', blocks: [
-        'Our Privacy Notice explains how we collect, use and protect your information.',
+        'Our Privacy Policy explains how we collect, use and protect your information.',
       ],
     },
     {

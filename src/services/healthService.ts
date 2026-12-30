@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { formatDateTime } from '@/lib/format'
+import { lastBackup } from './backupService'
 import { EMAIL_CONFIGURED } from './emailService'
 
 /**
@@ -8,6 +10,16 @@ import { EMAIL_CONFIGURED } from './emailService'
  */
 export type HealthState = 'ok' | 'problem' | 'not_set_up'
 export interface HealthItem { key: string; label: string; state: HealthState; detail: string }
+/** Plain-language meaning of each item, shown on hover, focus or tap. */
+export const HEALTH_HELP: Record<string, string> = {
+  app: 'The website itself. “Running” means the web server answered just now, and the number is how fast it answered (1,000 ms is one second).',
+  online: 'Whether this computer has an internet or network connection.',
+  storage: 'Where this trial version keeps its records: inside this browser. Clearing the browser’s data removes them, so save a backup first.',
+  https: 'HTTPS scrambles everything sent between this computer and the server, so others on the same network cannot read it. A padlock shows in the address bar.',
+  db: 'The central place where all records will be kept, so every computer sees the same data. It is not connected in this trial version.',
+  backup: 'A copy of all records in case the originals are lost or damaged. Save one often and keep it away from this computer.',
+  email: 'Lets the system send messages such as reminders and password links. When it is not configured, messages are only recorded.',
+}
 export interface HealthReport { checkedAt: string; items: HealthItem[] }
 
 async function checkServer(): Promise<HealthItem> {
@@ -47,7 +59,7 @@ export async function runHealthChecks(): Promise<HealthReport> {
     checkStorage(),
     { key: 'https', label: 'Secure connection (HTTPS)', state: location.protocol === 'https:' ? 'ok' : location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? 'not_set_up' : 'problem', detail: location.protocol === 'https:' ? 'Active' : location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? 'Not used (local development)' : 'Not secure: the page is not using HTTPS' },
     { key: 'db', label: 'Database', state: 'not_set_up', detail: 'Not connected yet (records are kept on this device)' },
-    { key: 'backup', label: 'Regular backups', state: 'not_set_up', detail: 'Not set up yet (needs the database)' },
+    { key: 'backup', label: 'Backup', state: lastBackup() ? 'ok' : 'not_set_up', detail: lastBackup() ? `Last saved ${formatDateTime(lastBackup()!.at)} (by hand)` : 'None saved from this computer yet' },
     { key: 'email', label: 'E-mail notifications', state: EMAIL_CONFIGURED ? 'ok' : 'not_set_up', detail: EMAIL_CONFIGURED ? 'Configured' : 'Not configured (messages are recorded, not sent)' },
   ]
   return { checkedAt: new Date().toISOString(), items }

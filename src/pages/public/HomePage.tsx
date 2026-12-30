@@ -1,8 +1,9 @@
 import { toneForPath } from '@/icons/tones'
-import { ArrowRight, Building2, ClipboardList, FileText, Gavel, Lock, LogIn, MapPin, Package, ShieldCheck, UserCheck, UserPlus } from '@/icons'
+import { ArrowRight, Building2, ClipboardList, FileText, Gavel, Lock, LogIn, MapPin, Package, ShieldCheck, UserCheck } from '@/icons'
 import { BarangaySeal } from '@/components/layout/BarangaySeal'
 import { BARANGAY, BARANGAY_CONTACT, CHAIRMAN, SECRETARY, officialByPosition } from '@/config/barangay'
 import { cn } from '@/lib/cn'
+import { LawLink } from '@/components/ui/LawLink'
 import { LegalLinks } from '@/components/layout/LegalLinks'
 import { useSmoothNavigate } from '@/lib/transition'
 import { PublicLayout } from './PublicLayout'
@@ -37,16 +38,10 @@ export function HomePage() {
               Making barangay services more accessible, organized and convenient for every resident of Zone {BARANGAY.zone}, District {BARANGAY.district}, Manila.
             </p>
             <div className="bmis-rise bmis-rise-4 mt-7 flex flex-wrap gap-3">
-              <button type="button" onClick={() => go('/login/resident')} className="bmis-press inline-flex h-12 items-center gap-2 rounded-[var(--radius-control)] bg-navy-900 px-6 text-[length:calc(17px*var(--fs))] font-semibold text-white hover:bg-navy-800">
-                <LogIn className="size-4" /> Resident Login
-              </button>
-              <button type="button" onClick={() => go('/register')} className="bmis-press inline-flex h-12 items-center gap-2 rounded-[var(--radius-control)] border border-navy-900 bg-surface px-6 text-[length:calc(17px*var(--fs))] font-semibold text-navy-900 hover:bg-sky-50">
-                <UserPlus className="size-4" /> Create Account
+              <button type="button" onClick={() => go('/login')} className="bmis-press inline-flex h-12 items-center gap-2 rounded-[var(--radius-control)] bg-navy-900 px-6 text-[length:calc(17px*var(--fs))] font-semibold text-white hover:bg-navy-800">
+                <LogIn className="size-5" /> Access the Portal
               </button>
             </div>
-            <button type="button" onClick={() => go('/portal')} className="bmis-rise bmis-rise-4 mt-3 inline-flex min-h-11 items-center gap-1.5 text-[length:calc(15.5px*var(--fs))] font-semibold text-navy-600 hover:text-navy-900 hover:underline">
-              Barangay Personnel: access the portal <ArrowRight className="size-4" />
-            </button>
             <p className="bmis-rise bmis-rise-4 mt-6 font-display text-[length:calc(15px*var(--fs))] font-bold text-navy-600 italic">“{BARANGAY.motto}”</p>
           </div>
         </div>
@@ -154,7 +149,7 @@ export function HomePage() {
           <p className="label-caps text-navy-600">Data privacy</p>
           <h2 className="mt-2 font-display text-[length:calc(30px*var(--fs))] font-extrabold text-navy-900">How we use your information</h2>
           <p className="mt-3 max-w-[760px] text-[length:calc(16.5px*var(--fs))] leading-relaxed text-ink-nav">
-            {BARANGAY.name} handles your personal information under the Data Privacy Act of 2012 (Republic Act No. 10173).
+            {BARANGAY.name} handles your personal information under the <LawLink />.
           </p>
           <ul className="mt-8 grid grid-cols-1 gap-8 md:grid-cols-3">
             {[

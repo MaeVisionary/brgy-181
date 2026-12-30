@@ -6,7 +6,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { BackLink as BackLinkSmart } from '@/components/ui/BackLink'
 import { useAuth } from '@/auth/useAuth'
 import { StatusLabel } from '@/components/ui/StatusLabel'
-import { caseStageForResident, documentStatusForResident } from '@/lib/residentStatus'
+import { STATUSES_BY_KIND, caseStageForResident, documentStatusForResident } from '@/lib/residentStatus'
 import { Badge } from '@/components/ui/Badge'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import { Pagination, usePaged } from '@/components/ui/Pagination'
@@ -22,6 +22,10 @@ import { borrowingStage, fmtDue, listBorrowings } from '@/services/equipmentServ
 import { displayRequestedValue, getHousehold, getResident, listChangeRequests } from '@/services/residentService'
 import { getIdOnFile, needsUpload, stateOf, submitReplacementId, type IdDocument } from '@/services/identityService'
 import { IdStatusLine, IdUploadForm } from '@/components/identity/IdOnFile'
+import { matchesSearch } from '@/components/ui/ListSearch'
+import { useStickyState } from '@/hooks/useStickyState'
+import { useUrlFilter } from '@/hooks/useUrlFilter'
+import { NoMatch, ResidentFilters } from './ListFilters'
 import { CorrectionPanel } from './CorrectionPanel'
 import { BorrowForm, itemsText } from '@/pages/equipment/BorrowingPages'
 import { CIVIL_LABEL, age, fullName } from '@/pages/residents/common'
@@ -135,13 +139,20 @@ export function MyComplaintsPage() {
   const actor = useDocActor()!
   const docs = useAsync(() => listRequests(actor), [actor]).data?.filter((d) => getDocumentType(d.typeId).category === 'case') ?? []
   const cases = useAsync(() => listCases(actor), [actor]).data ?? []
-  const paged = usePaged(cases)
+  const [q, setQ] = useStickyState('q', '')
+  const [status, setStatus] = useUrlFilter<string>('status', '', ['', ...STATUSES_BY_KIND.complaint])
+  const rows = cases.filter((c) => (!status || caseStageForResident(c.stage) === status) && matchesSearch(q, [c.caseNo, c.nature]))
+  const paged = usePaged(rows)
   return (
     <>
       <PageHeader title="My Complaints and Reports" actions={<ButtonLink to="/my/complaints/new" icon={<Plus className="size-4" />}>File a report</ButtonLink>} />
       <Panel title="My complaints" bodyClassName="px-0 py-0">
-        {cases.length === 0 ? <p className="px-5 py-6 text-[length:calc(15px*var(--fs))] text-ink-muted">No complaints yet.</p> : (
+        {cases.length === 0 ? <p className="px-5 py-6 text-[length:calc(16px*var(--fs))] text-ink-nav">No complaints yet.</p> : (
+          <>
+          <ResidentFilters q={q} onQ={(v) => { setQ(v); paged.setPage(0) }} label="Search complaint or case no." status={status} onStatus={setStatus} statuses={STATUSES_BY_KIND.complaint} />
+          {rows.length === 0 && <NoMatch onClear={() => { setQ(''); setStatus('') }} />}
           <ul>{paged.slice.map((c) => <li key={c.id} className="border-b border-line-soft last:border-0"><Link to={`/my/complaints/${c.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-sky-50"><span className="min-w-0"><span className="block truncate text-[length:calc(15px*var(--fs))] font-semibold text-navy-900">{c.nature}</span><span className="block text-[length:calc(14px*var(--fs))] text-ink-muted">{c.caseNo} · {formatDate(c.filedAt)}</span></span><StatusLabel status={caseStageForResident(c.stage)} /></Link></li>)}</ul>
+          </>
         )}
         <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={paged.setPage} noun="complaints" quiet />
       </Panel>
@@ -161,13 +172,19 @@ export function MyBorrowingPage() {
   const actor = useDocActor()!
   const [params] = useSearchParams()
   const list = useAsync(() => listBorrowings(actor), [actor]).data ?? []
-  const paged = usePaged(list)
+  const [q, setQ] = useStickyState('q', '')
+  const stages = [...new Set(list.map((b) => borrowingStage(b)))].sort()
+  const [status, setStatus] = useUrlFilter<string>('status', '')
+  const rows = list.filter((b) => (!status || borrowingStage(b) === status) && matchesSearch(q, [b.refNo, itemsText(b)]))
+  const paged = usePaged(rows)
   if (params.get('new') === '1') return <Navigate to="/my/borrowing/new" replace />
   return (
     <>
       <PageHeader title="Equipment Borrowing" actions={<ButtonLink to="/my/borrowing/new" icon={<Plus className="size-4" />}>New request</ButtonLink>} />
       <Card className="divide-y divide-line-soft">
         {list.length === 0 && <p className="px-5 py-6 text-[length:calc(16px*var(--fs))] text-ink-muted">No borrowing requests yet.</p>}
+        {list.length > 0 && <ResidentFilters q={q} onQ={(v) => { setQ(v); paged.setPage(0) }} label="Search equipment or reference no." status={status} onStatus={setStatus} statuses={stages} />}
+        {list.length > 0 && rows.length === 0 && <NoMatch onClear={() => { setQ(''); setStatus('') }} />}
         {paged.slice.map((b) => {
           const stage = borrowingStage(b)
           const when = b.status === 'released' && b.dueAt ? `Return by ${fmtDue(b.dueAt)}` : b.status === 'pending' ? (b.estimate?.readyBy ? `Estimated availability: ${formatDate(b.estimate.readyBy)}` : 'Availability being checked') : b.status === 'approved' || b.status === 'ready' ? 'Choose or keep your pickup time' : b.returnedAt ? `Returned ${formatDate(b.returnedAt)}` : `Date of use ${formatDate(b.dateOfUse)}`
@@ -175,7 +192,7 @@ export function MyBorrowingPage() {
             <Link key={b.id} to={`/my/borrowing/${b.id}`} className="flex min-h-[72px] items-center justify-between gap-3 px-4 py-3.5 hover:bg-sky-50 sm:px-5">
               <span className="min-w-0">
                 <span className="block text-[length:calc(17px*var(--fs))] font-semibold text-navy-900">{itemsText(b)}</span>
-                <span className="block text-[length:calc(15.5px*var(--fs))] text-ink-nav">{when}</span>
+                <span className="block text-[length:calc(15.5px*var(--fs))] text-ink-nav">{b.refNo} · {when}</span>
               </span>
               <Badge tone={stage === 'Overdue' || stage === 'Rejected' ? 'danger' : stage === 'Return Due Soon' || stage === 'Availability Checking' ? 'warning' : stage === 'Completed' || stage === 'Cancelled' ? 'neutral' : 'info'}>{stage}</Badge>
             </Link>

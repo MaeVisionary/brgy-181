@@ -1,6 +1,6 @@
-import { ROLE_PERMISSIONS } from '@/config/permissions'
+import { hasPermission } from '@/config/userRoles'
 import { once } from '@/lib/idempotency'
-import { CONCERN_CATEGORIES, computePriority, conceptsOf, isHazard, priorityRank, similarity, suggestCategory, type Confidence, type ConcernCategory, type Priority } from '@/concerns/engine'
+import { CONCERN_CATEGORIES, computePriority, conceptsOf, isHazard, similarity, suggestCategory, type Confidence, type ConcernCategory, type Priority, rankScore, repeatedKeywords, type Keyword } from '@/concerns/engine'
 import { mockNotifications } from '@/mocks/notifications'
 import { mockResidents } from '@/mocks/residents'
 import { mockUsers } from '@/mocks/users'
@@ -77,7 +77,7 @@ const load = (): Store => {
 }
 const save = (s: Store) => localStorage.setItem(KEY, JSON.stringify(s))
 
-const can = (u: User, p: Permission) => !!ROLE_PERMISSIONS[u.roleId]?.includes(p) || !!u.extraPermissions?.includes(p)
+const can = (u: User, p: Permission) => hasPermission(u, p)
 const requireManage = (u: User) => { if (!can(u, 'concerns.manage')) throw new ServiceError('forbidden', 'You cannot manage community concerns.') }
 const requireView = (u: User) => { if (!can(u, 'concerns.manage') && !can(u, 'concerns.view')) throw new ServiceError('forbidden', 'You cannot view community concerns.') }
 
@@ -103,6 +103,12 @@ export interface IssueView extends ConcernIssue {
   priorityReason: string
   trend: 'rising' | 'falling' | 'steady'
   hazard: boolean
+  /** Words repeated by different residents in open concerns of the same type, that this concern also uses. */
+  keywords: Keyword[]
+  score: number
+  /** Place among open concerns (1 is first); 0 once resolved. */
+  rank: number
+  rankReason: string
 }
 
 function view(s: Store, i: ConcernIssue): IssueView {
@@ -113,16 +119,27 @@ function view(s: Store, i: ConcernIssue): IssueView {
   const previous = subs.filter((x) => { const d = now - new Date(x.submittedAt).getTime(); return d >= 7 * day && d < 14 * day }).length
   const hazard = subs.some((x) => x.hazard)
   const uniqueResidents = new Set(subs.map((x) => x.residentId)).size
+  const isDone = (x: ConcernIssue) => x.status === 'resolved' || x.status === 'closed'
+  const own = new Set(subs.map((x) => x.id))
+  const alike = new Set(s.issues.filter((x) => x.category === i.category && !isDone(x)).map((x) => x.id))
+  const text = (x: ConcernSubmission) => ({ residentId: x.residentId, text: `${x.title} ${x.details}` })
+  const used = new Set(repeatedKeywords(subs.map(text), 1).map((k) => k.word))
+  const keywords = isDone(i) ? [] : repeatedKeywords(s.submissions.filter((x) => own.has(x.id) || (x.issueId ? alike.has(x.issueId) : x.category === i.category)).map(text)).filter((k) => used.has(k.word)).slice(0, 4)
   const daysOpen = Math.floor((now - new Date(i.createdAt).getTime()) / day)
-  const auto = computePriority({ reports: subs.length, uniqueResidents, hazard, category: i.category, daysOpen, recent, previous })
+  const auto = computePriority({ reports: subs.length, uniqueResidents, hazard, category: i.category, daysOpen, recent, previous, repeated: keywords[0] })
   const o = i.priorityOverride
+  const priority = o ? o.priority : auto.priority
   return {
+    keywords,
+    rank: 0,
+    score: rankScore({ priority, uniqueResidents, topKeyword: keywords[0]?.residents ?? 0, recent, daysOpen }),
+    rankReason: [hazard && 'Safety hazard', `${uniqueResidents} resident${uniqueResidents === 1 ? '' : 's'}`, keywords[0] && `“${keywords[0].word}” repeated by ${keywords[0].residents}`, daysOpen > 0 && `open ${daysOpen} day${daysOpen === 1 ? '' : 's'}`].filter(Boolean).join(' · '),
     ...i,
     reports: subs.length,
     uniqueResidents,
     firstReportedAt: subs[0]?.submittedAt ?? i.createdAt,
     latestReportAt: subs[subs.length - 1]?.submittedAt ?? i.createdAt,
-    priority: o ? o.priority : auto.priority,
+    priority,
     priorityReason: o ? `Set to ${o.priority} by Barangay Personnel: ${o.reason} (Suggested: ${auto.reason})` : auto.reason,
     trend: auto.trend,
     hazard,
@@ -237,7 +254,10 @@ export function listIssues(by: User): Promise<IssueView[]> {
   return mockRequest(() => {
     requireView(by)
     const s = load()
-    return s.issues.map((i) => view(s, i)).filter((v) => v.reports > 0).sort((a, b) => priorityRank(b.priority) - priorityRank(a.priority) || b.uniqueResidents - a.uniqueResidents || b.latestReportAt.localeCompare(a.latestReportAt))
+    const open = (v: IssueView) => v.status !== 'resolved' && v.status !== 'closed'
+    const list = s.issues.map((i) => view(s, i)).filter((v) => v.reports > 0).sort((a, b) => Number(open(b)) - Number(open(a)) || b.score - a.score || b.latestReportAt.localeCompare(a.latestReportAt))
+    list.filter(open).forEach((v, i) => { v.rank = i + 1 })
+    return list
   })
 }
 

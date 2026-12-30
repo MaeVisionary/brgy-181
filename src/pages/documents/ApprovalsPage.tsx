@@ -1,12 +1,15 @@
 import { CheckCircle2, ChevronDown, FileText, Inbox, Paperclip } from '@/icons'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { TextArea } from '@/components/ui/Field'
+import { Select, TextArea } from '@/components/ui/Field'
+import { ListSearch, matchesSearch } from '@/components/ui/ListSearch'
+import { useUrlFilter } from '@/hooks/useUrlFilter'
 import { Pagination, usePaged } from '@/components/ui/Pagination'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card } from '@/components/ui/Panel'
+import { STATUS_META } from '@/documents/workflows'
 import { getDocumentType } from '@/documents/catalog'
 import { effectiveValues } from '@/documents/fill'
 import { useAsync } from '@/hooks/useAsync'
@@ -32,15 +35,42 @@ export function ApprovalsPage() {
   const docs = useAsync(() => listRequests(actor), [actor, tick]).data
   const [done, setDone] = useState<{ ref: string; text: string }[]>([])
   const queue = docs?.filter((d) => d.status === 'pending_approval' || d.status === 'for_assessment') ?? null
-  const paged = usePaged(queue ?? [], 5)
+  const [q, setQ] = useStickyState('q', '')
+  const [type, setType] = useUrlFilter<string>('type', '')
+  const [step, setStep] = useUrlFilter<string>('step', '', ['', 'pending_approval', 'for_assessment'])
+  const [sort, setSort] = useUrlFilter<string>('sort', 'oldest', ['oldest', 'newest', 'name'])
+  const [group, setGroup] = useStickyState('group', true)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const typeName = (r: DocumentRequest) => getDocumentType(r.typeId).name
+  const types = [...new Map((queue ?? []).map((r) => [r.typeId, typeName(r)])).entries()].sort((x, y) => x[1].localeCompare(y[1]))
+  const shown = (queue ?? []).filter((r) => (!type || r.typeId === type) && (!step || r.status === step) && matchesSearch(q, [r.referenceNo, r.requesterName, typeName(r)]))
+    .sort((x, y) => (group ? typeName(x).localeCompare(typeName(y)) : 0) || (sort === 'name' ? x.requesterName.localeCompare(y.requesterName) : sort === 'newest' ? y.submittedAt.localeCompare(x.submittedAt) : x.submittedAt.localeCompare(y.submittedAt)))
+  const paged = usePaged(shown)
+  const filtered = !!(q || type || step)
+  const clear = () => { setQ(''); setType(''); setStep(''); paged.setPage(0) }
+  const card = (r: DocumentRequest) => (
+    <ApprovalCard
+      key={r.id}
+      req={r}
+      actor={actor}
+      onDone={(text) => {
+        setDone((d) => [{ ref: r.referenceNo, text }, ...d].slice(0, 5))
+        setOpenId(null)
+        setTick((t) => t + 1)
+      }}
+    />
+  )
+  // A heading row before the first request of each document, with how many are waiting.
+  const heading = (i: number) => (group && (i === 0 || paged.slice[i - 1].typeId !== paged.slice[i].typeId) ? `${typeName(paged.slice[i])} (${shown.filter((r) => r.typeId === paged.slice[i].typeId).length})` : null)
+  const toggle = (id: string) => setOpenId((x) => (x === id ? null : id))
 
   return (
     <>
-      <PageHeader title="Approvals" subtitle="Requests verified by the Barangay Secretary and forwarded to you. Decide on each one here." />
+      <PageHeader title="Approvals" />
       {done.length > 0 && (
         <div role="status" className="mb-4 space-y-1 rounded-[var(--radius-control)] bg-success-tint px-4 py-3">
           {done.map((d) => (
-            <p key={d.ref} className="flex items-center gap-2 text-[length:calc(15px*var(--fs))] text-navy-900"><CheckCircle2 className="size-4 shrink-0 text-success" /> {d.ref}: {d.text}</p>
+            <p key={d.ref} className="flex items-center gap-2 text-[length:calc(16px*var(--fs))] text-navy-900"><CheckCircle2 className="size-4 shrink-0 text-success" /> {d.ref}: {d.text}</p>
           ))}
         </div>
       )}
@@ -49,20 +79,51 @@ export function ApprovalsPage() {
       ) : queue.length === 0 ? (
         <Card><EmptyState icon={<Inbox className="size-5" />} title="Nothing to approve" body="New requests appear here once the Secretary forwards them." /></Card>
       ) : (
-        <div className="space-y-3">
-          {paged.slice.map((r) => (
-            <ApprovalCard
-              key={r.id}
-              req={r}
-              actor={actor}
-              onDone={(text) => {
-                setDone((d) => [{ ref: r.referenceNo, text }, ...d].slice(0, 5))
-                setTick((t) => t + 1)
-              }}
-            />
-          ))}
-          <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={paged.setPage} noun="requests" quiet className="rounded-[var(--radius-card)] border border-line bg-surface" />
-        </div>
+        <Card className="overflow-hidden">
+          <div className="grid grid-cols-1 gap-2 border-b border-line-soft p-4 sm:grid-cols-3 xl:grid-cols-[2fr_1.4fr_1fr_1fr_auto]">
+            <ListSearch className="sm:col-span-3 xl:col-span-1" label="Search document no., name or document" value={q} onChange={(v) => { setQ(v); paged.setPage(0) }} />
+            <Select aria-label="Filter by document" value={type} onChange={(e) => setType(e.target.value)}><option value="">All documents</option>{types.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</Select>
+            <Select aria-label="Filter by step" value={step} onChange={(e) => setStep(e.target.value)}><option value="">All steps</option><option value="pending_approval">{STATUS_META.pending_approval.label}</option><option value="for_assessment">{STATUS_META.for_assessment.label}</option></Select>
+            <Select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value)}><option value="oldest">Oldest first</option><option value="newest">Newest first</option><option value="name">Name A–Z</option></Select>
+            <label className="flex min-h-11 items-center gap-2.5 text-[length:calc(16px*var(--fs))] whitespace-nowrap text-navy-900"><input type="checkbox" className="size-5 accent-navy-900" checked={group} onChange={(e) => setGroup(e.target.checked)} /> Group by document</label>
+          </div>
+          {shown.length === 0 ? <div className="px-5 py-8 text-center text-[length:calc(16px*var(--fs))] text-ink-nav">No requests match. <button type="button" onClick={clear} className="min-h-11 font-semibold text-info hover:underline">Clear filters</button></div> : (
+            <>
+              <table className="hidden w-full text-left text-[length:calc(16px*var(--fs))] lg:table">
+                <thead><tr className="bg-surface-muted">{['Document no.', 'Document', 'Requested by', 'Submitted', 'Step'].map((h) => <th key={h} scope="col" className="label-caps px-4 py-3">{h}</th>)}<th className="px-4 py-3"><span className="sr-only">Review</span></th></tr></thead>
+                <tbody>
+                  {paged.slice.map((r, i) => (
+                    <Fragment key={r.id}>
+                      {heading(i) && <tr className="border-t border-line bg-sky-50"><th colSpan={6} scope="colgroup" className="px-4 py-2.5 font-bold text-navy-900">{heading(i)}</th></tr>}
+                      <tr className={`border-t border-line-soft ${openId === r.id ? 'bg-sky-50/60' : 'hover:bg-surface-muted/60'}`}>
+                        <td className="px-4 py-3 font-semibold whitespace-nowrap text-navy-900">{r.referenceNo}</td>
+                        <td className="px-4 py-3 text-navy-900">{typeName(r)}</td>
+                        <td className="px-4 py-3 text-navy-900">{r.requesterName}</td>
+                        <td className="px-4 py-3 whitespace-nowrap text-ink-nav">{formatDate(r.submittedAt)}</td>
+                        <td className="px-4 py-3 text-navy-900">{STATUS_META[r.status].label}</td>
+                        <td className="px-4 py-2 text-right"><Button size="sm" variant={openId === r.id ? 'secondary' : 'primary'} aria-expanded={openId === r.id} aria-label={`${openId === r.id ? 'Close' : 'Review'} ${r.referenceNo}`} onClick={() => toggle(r.id)}>{openId === r.id ? 'Close' : 'Review'}</Button></td>
+                      </tr>
+                      {openId === r.id && <tr><td colSpan={6} className="bg-sky-50/60 px-4 pt-1 pb-5">{card(r)}</td></tr>}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+              <ul className="lg:hidden">
+                {paged.slice.map((r, i) => (
+                  <li key={r.id} className="border-b border-line-soft last:border-0">
+                    {heading(i) && <p className="bg-sky-50 px-4 py-2.5 text-[length:calc(16px*var(--fs))] font-bold text-navy-900">{heading(i)}</p>}
+                    <button type="button" aria-expanded={openId === r.id} onClick={() => toggle(r.id)} className="flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left active:bg-surface-muted">
+                      <span className="min-w-0 flex-1"><span className="block text-[length:calc(16.5px*var(--fs))] font-semibold break-words text-navy-900">{r.requesterName}</span><span className="block text-[length:calc(15px*var(--fs))] text-ink-nav">{r.referenceNo}{group ? '' : ` · ${typeName(r)}`} · {formatDate(r.submittedAt)}</span></span>
+                      <ChevronDown className={`size-5 shrink-0 text-ink-nav transition-transform ${openId === r.id ? 'rotate-180' : ''}`} />
+                    </button>
+                    {openId === r.id && <div className="px-3 pb-4">{card(r)}</div>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={(p) => { setOpenId(null); paged.setPage(p) }} noun={filtered ? 'matching requests' : 'requests'} />
+        </Card>
       )}
     </>
   )

@@ -28,6 +28,8 @@ import { NotFound } from '@/pages/system/NotFound'
 import { SampleBadge } from '@/pages/dashboard/shared'
 import { BORROW_STATUS, RETURN_BADGE } from './badges'
 import { cn } from '@/lib/cn'
+import { ListSearch, matchesSearch } from '@/components/ui/ListSearch'
+import { useStickyState } from '@/hooks/useStickyState'
 import { useUrlFilter } from '@/hooks/useUrlFilter'
 import { BORROW_FILTERS, BORROW_FILTER_VALUES, filterBorrowings, type BorrowFilter } from '@/services/borrowingFilters'
 import { Timeline } from '@/components/ui/Timeline'
@@ -35,6 +37,13 @@ import { ActionStack } from '@/components/ui/ActionStack'
 
 const eqName = (id: string) => mockEquipment.find((e) => e.id === id)?.name ?? id
 export const itemsText = (b: Borrowing) => b.items.map((i) => `${qtyOf(i)} × ${eqName(i.equipmentId)}`).join(', ')
+
+const SORTS = {
+  newest: { label: 'Newest first', by: (a: Borrowing, b: Borrowing) => b.requestedAt.localeCompare(a.requestedAt) },
+  oldest: { label: 'Oldest first', by: (a: Borrowing, b: Borrowing) => a.requestedAt.localeCompare(b.requestedAt) },
+  name: { label: 'Borrower A–Z', by: (a: Borrowing, b: Borrowing) => a.borrowerName.localeCompare(b.borrowerName) },
+  due: { label: 'Due date', by: (a: Borrowing, b: Borrowing) => (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9') },
+}
 
 /** Borrowing requests, releases and returns (FR21–FR22). */
 export function BorrowingPage() {
@@ -46,7 +55,9 @@ export function BorrowingPage() {
   // The filter lives in the address, so dashboard cards open this list already filtered and refresh keeps it.
   const [status, setStatus] = useUrlFilter<BorrowFilter>('status', '', BORROW_FILTER_VALUES)
   const [encoding, setEncoding] = useState(false)
-  const rows = filterBorrowings(list ?? [], status)
+  const [q, setQ] = useStickyState('q', '')
+  const [sort, setSort] = useUrlFilter<string>('sort', 'newest', Object.keys(SORTS))
+  const rows = filterBorrowings(list ?? [], status).filter((b) => matchesSearch(q, [b.refNo, b.borrowerName])).sort(SORTS[sort as keyof typeof SORTS].by)
   const paged = usePaged(rows)
   return (
     <>
@@ -57,12 +68,17 @@ export function BorrowingPage() {
       {encoding && <BorrowForm assisted onDone={(b) => { setEncoding(false); setTick((t) => t + 1); if (b) navigate(`/borrowing/${b.id}`) }} />}
       <Card>
         <div className="flex flex-wrap items-center gap-3 border-b border-line-soft p-4">
-          <Select className={cn('w-full sm:w-80', status && 'border-navy-900 font-semibold')} value={status} onChange={(e) => setStatus(e.target.value as BorrowFilter)} aria-label="Filter by status">
+          <ListSearch className="w-full sm:min-w-[260px] sm:flex-1" label="Search borrower or reference no." value={q} onChange={(v) => { setQ(v); paged.setPage(0) }} />
+          <Select className="w-full sm:w-52" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
+            {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+          </Select>
+          <Select className={cn('w-full sm:w-72', status && 'border-navy-900 font-semibold')} value={status} onChange={(e) => setStatus(e.target.value as BorrowFilter)} aria-label="Filter by status">
             {BORROW_FILTERS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
           </Select>
-          {status && <span role="status" className="text-[length:calc(15.5px*var(--fs))] text-navy-900">Showing <strong>{rows.length}</strong></span>}
-          {status && <button type="button" onClick={() => setStatus('')} className="inline-flex min-h-11 items-center text-[length:calc(15.5px*var(--fs))] font-semibold text-info hover:underline">Clear filter</button>}
+          {(status || q) && <span role="status" className="text-[length:calc(15.5px*var(--fs))] text-navy-900">Showing <strong>{rows.length}</strong></span>}
+          {(status || q) && <button type="button" onClick={() => { setQ(''); setStatus('') }} className="inline-flex min-h-11 items-center text-[length:calc(15.5px*var(--fs))] font-semibold text-info hover:underline">Clear filters</button>}
         </div>
+        {list && rows.length === 0 && <p className="px-5 py-8 text-center text-[length:calc(16px*var(--fs))] text-ink-nav">No borrowing records match.</p>}
         <RowList rows={paged.slice.map((b) => { const rs = returnState(b); const st = b.status === 'released' ? RETURN_BADGE[rs] : BORROW_STATUS[b.status]; return { key: b.id, to: `/borrowing/${b.id}`, title: b.borrowerName, subtitle: `${b.refNo} · ${itemsText(b)}`, trailing: <Badge tone={st.tone}>{st.label}</Badge> } })} />
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[820px] text-[length:calc(15px*var(--fs))]">

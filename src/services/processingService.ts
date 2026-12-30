@@ -1,4 +1,4 @@
-import { ROLE_PERMISSIONS } from '@/config/permissions'
+import { hasPermission } from '@/config/userRoles'
 import { DEFAULT_STANDARDS } from '@/config/serviceStandards'
 import { mockDocumentRequests } from '@/mocks/documentRequests'
 import { mockUsers } from '@/mocks/users'
@@ -51,7 +51,7 @@ export const isDefaultHours = (id: DocumentTypeId) => read().hours[id] === undef
 /** Requests the office can prepare per working day (all document types together). */
 export const dailyCapacity = (): number => read().dailyCapacity ?? DEFAULT_CAPACITY
 
-const canSet = (u: User) => !!(ROLE_PERMISSIONS[u.roleId] as readonly string[] | undefined)?.includes('system.settings')
+const canSet = (u: User) => hasPermission(u, 'system.settings')
 export function setProcessingHours(id: DocumentTypeId, hours: number, by: User): Promise<number> {
   return mockRequest(() => {
     if (!canSet(by)) throw new ServiceError('forbidden', 'Only the System Administrator can change processing times.')
@@ -85,7 +85,7 @@ const minuteOf = (d: Date) => { const [h, m] = d.toLocaleTimeString('en-GB', { h
 const at = (date: string, min: number) => new Date(`${date}T${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}:00+08:00`)
 const nextDay = (date: string) => { const d = new Date(`${date}T12:00:00+08:00`); d.setUTCDate(d.getUTCDate() + 1); return dayOf(d) }
 
-const processors = () => mockUsers.filter((u) => u.status === 'active' && ((ROLE_PERMISSIONS[u.roleId] as readonly string[] | undefined)?.includes('documents.process') || u.extraPermissions?.includes('documents.process')))
+const processors = () => mockUsers.filter((u) => u.status === 'active' && (hasPermission(u, 'documents.process')))
 /** Open for document work: the hall is open and at least one person who prepares documents is not on leave. */
 export function isProcessingDay(date: string): boolean {
   if (!isWorkingDay(date)) return false

@@ -13,8 +13,6 @@ import { pendingAccountMessage } from './registrationService'
  */
 
 export interface SignInInput {
-  /** Roles allowed by the account type chosen on the portal. */
-  roles: RoleId[]
   identifier: string
   password: string
   remember: boolean
@@ -41,21 +39,20 @@ export async function signIn(input: SignInInput): Promise<{ user: User; session:
     throw new ServiceError('invalid', left > 0 ? `${INVALID} ${left} attempt${left === 1 ? '' : 's'} left.` : 'Too many failed attempts. The account is now locked.')
   }
 
-  // Test account: any account type; the chosen type decides the starting level.
+  // Test account: starts as the System Administrator; its bar switches to the other roles.
   const testAccount = testAccountByEmail(id)
   if (testAccount) {
     const cred = getCredential(testAccount.credentialKey)
     const expected = cred?.hash ?? testAccount.passwordHash
     if (!(await passwordMatches(testAccount.credentialKey, input.password, expected))) fail()
     clearFailures(lockKey)
-    const role = input.roles[0]
-    const user = testUserFor(role, testAccount)
+    const user = testUserFor('system_admin', testAccount)
     return mockRequest(() => ({ user, session: createSession(user.id, !!cred?.mustChange) }))
   }
 
-  const user = mockUsers.find((u) => u.username.toLowerCase() === id || u.email.toLowerCase() === id)
+  const user = mockUsers.find((u) => !u.archivedAt && (u.username.toLowerCase() === id || u.email.toLowerCase() === id))
   const cred = user ? getCredential(user.id) : undefined
-  if (!user || !cred || !input.roles.includes(user.roleId)) fail()
+  if (!user || !cred ) fail()
   if (!(await passwordMatches(user!.id, input.password, cred!.hash))) fail()
   if (user!.status !== 'active') {
     clearFailures(lockKey)

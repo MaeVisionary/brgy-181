@@ -1,4 +1,4 @@
-import { ROLE_PERMISSIONS } from '@/config/permissions'
+import { hasPermission } from '@/config/userRoles'
 import type { User } from '@/types/auth'
 import { audit } from './auditService'
 import { ServiceError, mockRequest } from './mockApi'
@@ -67,7 +67,7 @@ export const IN_PERSON_WHEN_LABEL: Record<VerificationPolicy['inPersonWhen'], st
   no_documents: 'When the resident has no supporting document',
   when_needed: 'Only when personnel need it',
 }
-export const canSetPolicy = (u: User) => !!(ROLE_PERMISSIONS[u.roleId]?.includes('residents.override') || u.extraPermissions?.includes('residents.override'))
+export const canSetPolicy = (u: User) => hasPermission(u, 'residents.override')
 
 export function saveVerificationPolicy(next: Partial<VerificationPolicy>, approve: boolean, reason: string, by: User): Promise<VerificationPolicy> {
   return mockRequest(() => {

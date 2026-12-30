@@ -12,7 +12,8 @@ import { BARANGAY } from '@/config/barangay'
 import { MSG, focusFirstInvalid, isEmail, isMobile, yearProblem } from '@/lib/validation'
 import { cn } from '@/lib/cn'
 import { analyseFrame, captureFrame, descriptorFromImage, faceVerdict, fileToJpeg, loadFaceApi, shrink, similarity, type Descriptor } from '@/lib/faceVerify'
-import { checkIdText, readIdText } from '@/lib/idOcr'
+import { checkIdText, readIdText, warmUpReader, type OcrResult } from '@/lib/idOcr'
+import { LawLink } from '@/components/ui/LawLink'
 import { useSmoothNavigate } from '@/lib/transition'
 import { AREAS } from '@/mocks/residents'
 import { passwordProblem } from '@/services/credentialStore'
@@ -26,8 +27,8 @@ import { PublicLayout } from './PublicLayout'
 
 /**
  * Online resident registration: details → valid ID → live selfie → account.
- * All checks pass → approved automatically; otherwise it goes to the
- * Barangay Secretary's verification queue (Residents → Registrations).
+ * The ID and face checks help the Barangay Secretary decide; the account becomes
+ * active only after the Secretary approves it (Residents → Registrations).
  */
 
 const field =
@@ -73,22 +74,22 @@ function detailErrors(d: Details): Partial<Record<keyof Details, string>> {
   if (!d.firstName.trim()) e.firstName = MSG.required('your first name')
   if (!d.lastName.trim()) e.lastName = MSG.required('your last name')
   if (!d.sex) e.sex = MSG.choose('Male or Female')
-  if (!d.birthDate) e.birthDate = 'Please enter your birthdate. Example: 03/14/1991'
-  else if (new Date(d.birthDate) > new Date()) e.birthDate = 'Your birthdate cannot be a future date. Please check the year.'
-  else if (ageOn(d.birthDate) < MIN_AGE) e.birthDate = `Online registration is for residents ${MIN_AGE} and above. Minors are registered by a parent or guardian at the Barangay Hall.`
+  if (!d.birthDate) e.birthDate = 'Enter your birthdate.'
+  else if (new Date(d.birthDate) > new Date()) e.birthDate = 'Birthdate cannot be in the future.'
+  else if (ageOn(d.birthDate) < MIN_AGE) e.birthDate = `You must be ${MIN_AGE} or older.`
   if (!d.civilStatus) e.civilStatus = MSG.choose('your civil status')
   if (!d.houseNo.trim()) e.houseNo = MSG.required('your house or unit number')
   if (!d.street) e.street = MSG.choose('your street')
   else if (d.street === 'other' && !d.otherStreet.trim()) e.otherStreet = MSG.required('the name of your street')
-  if (!d.contactNo.trim()) e.contactNo = MSG.required('your mobile number') + ' Example: 09171234567'
+  if (!d.contactNo.trim()) e.contactNo = MSG.required('your mobile number')
   else if (!isMobile(d.contactNo)) e.contactNo = MSG.mobile
-  if (!d.email.trim()) e.email = MSG.required('your email address') + ' Example: name@gmail.com'
+  if (!d.email.trim()) e.email = MSG.required('your email')
   else if (!isEmail(d.email)) e.email = MSG.email
   else if (identifierTaken(d.email)) e.email = 'This email already has an account. Please sign in, or use “Forgot password” if you cannot remember it.'
   const birthYear = d.birthDate ? new Date(d.birthDate).getFullYear() : 1900
   const yp = yearProblem(d.residentSince, 1900, year)
   if (yp) e.residentSince = yp
-  else if (d.birthDate && Number(d.residentSince) < birthYear) e.residentSince = `This year is before your birth year (${birthYear}). Please enter the year you started living in Barangay 181.`
+  else if (d.birthDate && Number(d.residentSince) < birthYear) e.residentSince = `Must not be before ${birthYear}, your birth year.`
   if (!d.voter) e.voter = MSG.yesNo
   return e
 }
@@ -105,6 +106,7 @@ export function RegisterPage() {
   const [alt, setAlt] = useState<AltForm>(EMPTY_ALT)
   const altErrs = altErrors(alt)
   const [consent, setConsent] = useState(false)
+  const [terms, setTerms] = useState(false)
   const [d, setD] = useState<Details>(EMPTY)
   const [touched, setTouched] = useState(false)
 
@@ -115,11 +117,14 @@ export function RegisterPage() {
   const [idFileError, setIdFileError] = useState<string | null>(null)
   const expiryNeeded = idHasExpiry(idType)
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
-  const expiryError = !expiryNeeded ? undefined : !idExpiry ? 'Enter the expiry date printed on the ID.' : idExpiry < today ? 'This ID has expired. Please use a valid ID.' : undefined
+  const expiryError = !expiryNeeded ? undefined : !idExpiry ? 'Enter the expiry date.' : idExpiry < today ? 'This ID has expired.' : undefined
   const [idImage, setIdImage] = useState<string | null>(null)
   const [idFace, setIdFace] = useState<'checking' | 'found' | 'missing' | 'error' | null>(null)
   const idDescriptor = useRef<Descriptor | null>(null)
   const ocrText = useRef<Promise<string> | null>(null)
+  // What was read from the ID photo; null while there is no photo or it is still being read.
+  const [idText, setIdText] = useState<string | null>(null)
+  const [reading, setReading] = useState(false)
 
   // Selfie
   const [selfie, setSelfie] = useState<{ image: string; live: boolean } | null>(null)
@@ -138,13 +143,13 @@ export function RegisterPage() {
   // Auto-saved progress on this device (24 hours). Only the details typed in the form:
   // never the ID number, ID photo, selfie, face data or password.
   // Supporting documents (files) are not saved either; the choices are.
-  const draftValue = useMemo(() => ({ step: Math.min(step, 4), consent, d, idType, idExpiry, username, idPath, alt: { ...alt, documents: [] as AltForm['documents'], endorsement: { ...alt.endorsement, document: undefined } } }), [step, consent, d, idType, idExpiry, username, idPath, alt])
+  const draftValue = useMemo(() => ({ step: Math.min(step, 4), consent, terms, d, idType, idExpiry, username, idPath, alt: { ...alt, documents: [] as AltForm['documents'], endorsement: { ...alt.endorsement, document: undefined } } }), [step, consent, terms, d, idType, idExpiry, username, idPath, alt])
   const draft = useDraft('registration', draftValue, { owner: 'guest', ttlHours: DRAFT_TTL.registration, enabled: step < 5, isEmpty: (v) => !hasContent(v.d) })
   const [resumeNote, setResumeNote] = useState('')
   const resumeDraft = () => {
     const v = draft.resume()
     if (!v) return
-    setConsent(v.consent); setD({ ...EMPTY, ...v.d }); setIdType(v.idType ?? ''); setIdExpiry(v.idExpiry ?? ''); setUsername(v.username ?? '')
+    setConsent(v.consent); setTerms(!!v.terms); setD({ ...EMPTY, ...v.d }); setIdType(v.idType ?? ''); setIdExpiry(v.idExpiry ?? ''); setUsername(v.username ?? '')
     setIdPath(v.idPath ?? ''); if (v.alt) setAlt({ ...EMPTY_ALT, ...v.alt })
     // The ID photo, documents and face check are never saved, so the identity step starts again.
     const to = Math.min(v.step ?? 0, 2)
@@ -153,7 +158,7 @@ export function RegisterPage() {
   }
   const discardDraftAndReset = () => {
     draft.startOver()
-    setConsent(false); setD(EMPTY); setIdType(''); setIdNumber(''); setIdExpiry(''); setUsername(''); setResumeNote(''); setIdPath(''); setAlt(EMPTY_ALT); steps.goTo('privacy')
+    setConsent(false); setTerms(false); setD(EMPTY); setIdType(''); setIdNumber(''); setIdExpiry(''); setUsername(''); setResumeNote(''); setIdPath(''); setAlt(EMPTY_ALT); steps.goTo('privacy')
   }
 
   const set = <K extends keyof Details>(k: K, v: Details[K]) => setD((p) => ({ ...p, [k]: v }))
@@ -168,7 +173,7 @@ export function RegisterPage() {
 
   // Start downloading the face models early, while the person fills in the form.
   useEffect(() => {
-    if (step >= 1) loadFaceApi().catch(() => undefined)
+    if (step >= 1) { loadFaceApi().catch(() => undefined); warmUpReader() }
   }, [step])
 
   const onIdFile = async (file: File | undefined) => {
@@ -183,9 +188,14 @@ export function RegisterPage() {
     setIdFace('checking')
     idDescriptor.current = null
     try {
-      const img = await fileToJpeg(file)
+      const [img, sharp] = await Promise.all([fileToJpeg(file), fileToJpeg(file, 1800, 0.9)])
       setIdImage(img)
-      ocrText.current = readIdText(img).catch(() => '')
+      // The sharper copy is used for reading only and is not kept.
+      const named = (t: string) => checkIdText(t, { firstName: d.firstName, lastName: d.lastName, idNumber: '' }).result === 'passed'
+      const run = readIdText(sharp, named).catch(() => '')
+      ocrText.current = run
+      setIdText(null); setReading(true)
+      void run.then((t) => { if (ocrText.current === run) { setIdText(t); setReading(false) } })
       const desc = await descriptorFromImage(img)
       idDescriptor.current = desc
       setIdFace(desc ? 'found' : 'missing')
@@ -196,13 +206,13 @@ export function RegisterPage() {
 
   const accountErrs = (() => {
     const e: { username?: string; password?: string; confirm?: string } = {}
-    if (!username.trim()) e.username = MSG.required('a username') + ' You can use your email.'
-    else if (!/^[a-z0-9._@-]{4,}$/i.test(username.trim())) e.username = 'Please use at least 4 characters: letters, numbers, dots (.), dashes (-) or @. Example: juan.delacruz'
-    else if (username.trim().toLowerCase() !== d.email.trim().toLowerCase() && identifierTaken(username)) e.username = 'This username is already taken. Please choose another one.'
+    if (!username.trim()) e.username = MSG.required('a username')
+    else if (!/^[a-z0-9._@-]{4,}$/i.test(username.trim())) e.username = 'Use 4 or more letters, numbers, dots or dashes.'
+    else if (username.trim().toLowerCase() !== d.email.trim().toLowerCase() && identifierTaken(username)) e.username = 'This username is taken.'
     if (!password) e.password = MSG.required('a password')
     else { const pw = passwordProblem(password, { email: d.email, username }); if (pw) e.password = pw }
-    if (!confirm) e.confirm = 'Please type your password again to confirm it.'
-    else if (password !== confirm) e.confirm = 'The two passwords do not match. Please type the same password in both boxes.'
+    if (!confirm) e.confirm = 'Type your password again.'
+    else if (password !== confirm) e.confirm = 'Passwords do not match.'
     return e
   })()
   const sectionRef = useRef<HTMLElement>(null)
@@ -210,7 +220,7 @@ export function RegisterPage() {
 
   // Number of problems on the current step (0 = ready to continue).
   const stepProblems =
-    step === 0 ? (consent ? 0 : 1)
+    step === 0 ? [consent, terms].filter((x) => !x).length
     : step === 1 ? Object.keys(errs).length
     : step === 2 ? (!idPath ? 1 : idPath === 'alt' ? Object.keys(altErrs).length : [!idType, idNumber.trim().length < 4, !!expiryError, !idImage].filter(Boolean).length + (idFace === 'checking' ? 1 : 0))
     : step === 3 ? (selfie ? 0 : 1)
@@ -321,7 +331,7 @@ export function RegisterPage() {
         {step < 5 && (
           <button
             type="button"
-            onClick={() => (steps.isFirst ? go('/login/resident', 'back') : steps.back())}
+            onClick={() => (steps.isFirst ? go('/login', 'back') : steps.back())}
             className="bmis-press -ml-1 inline-flex min-h-11 items-center gap-1.5 rounded-full px-1 text-[length:calc(15px*var(--fs))] font-semibold text-ink-muted hover:text-navy-900"
           >
             <ArrowLeft className="size-4" /> {step === 0 ? 'Back to sign in' : 'Back'}
@@ -352,30 +362,34 @@ export function RegisterPage() {
                 <Li>You must be a resident of Barangay 181 and at least {MIN_AGE} years old.</Li>
               </ul>
               <div className="mt-6 rounded-lg bg-surface-muted p-5 text-[length:calc(15px*var(--fs))] leading-relaxed text-navy-900">
-                <p className="font-semibold">Privacy notice (Data Privacy Act of 2012, RA 10173)</p>
+                <p className="font-semibold">How your information is used</p>
                 <p className="mt-2 text-ink-muted">
                   Barangay 181 collects your personal details, a photo of your ID and a selfie only to confirm that you are a resident and that the ID is yours.
                   Your selfie is compared with the photo on your ID, the text on your ID is read to confirm your name, and your details are checked against the
-                  barangay's resident records. If anything cannot be confirmed automatically, the Barangay Secretary reviews it. Your information is not shared
+                  barangay's resident records. The Barangay Secretary then reviews your registration and decides. Your information is not shared
                   outside the barangay except as required by law. You may ask to see, correct or delete your information at the Barangay Hall.
                 </p>
                 {/* New tab, so what was typed here is not lost. */}
                 <p className="mt-3 text-ink-muted">
-                  Read the full <Link to="/privacy" target="_blank" className="font-semibold text-info underline">Privacy Notice</Link>. By creating an account you also agree to
-                  the <Link to="/terms" target="_blank" className="font-semibold text-info underline">Terms of Use</Link>. Both open in a new tab.
+                  Read the full <Link to="/privacy" target="_blank" className="font-semibold text-info underline">Privacy Policy</Link> and <Link to="/terms" target="_blank" className="font-semibold text-info underline">Terms of Use</Link>, or the law itself: <LawLink />. They open in a new tab.
                 </p>
               </div>
               <label className="mt-5 flex items-start gap-3 text-[length:calc(16px*var(--fs))] text-navy-900">
                 <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[#002132]" checked={consent} onChange={(e) => setConsent(e.target.checked)} aria-invalid={touched && !consent} />
-                I have read the privacy notice and I agree to the collection and use of my information for resident verification.
+                <span>I have read the Privacy Policy and I agree to the collection and use of my information for resident verification. <Star /></span>
               </label>
-              {touched && !consent && <ErrorText>Please tick the box to agree to the privacy notice. You cannot register without agreeing.</ErrorText>}
+              <label className="mt-3 flex items-start gap-3 text-[length:calc(16px*var(--fs))] text-navy-900">
+                <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[#002132]" checked={terms} onChange={(e) => setTerms(e.target.checked)} aria-invalid={touched && !terms} />
+                <span>I have read and I accept the Terms of Use. <Star /></span>
+              </label>
+              {touched && !(consent && terms) && <ErrorText>Tick both boxes to continue.</ErrorText>}
             </>
           )}
 
           {step === 1 && (
             <>
               <StepTitle icon={<UserRound />} title="Your details" sub="Enter them exactly as they appear on your valid ID." />
+              <p className="mt-3 text-[length:calc(15.5px*var(--fs))] text-ink-nav">Fields marked <Star /> are required.</p>
               <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <F label="First name" error={err('firstName')}><input className={field} value={d.firstName} onChange={(e) => set('firstName', e.target.value)} aria-invalid={!!err('firstName')} autoComplete="given-name" /></F>
                 <F label="Middle name" optional><input className={field} value={d.middleName} onChange={(e) => set('middleName', e.target.value)} autoComplete="additional-name" /></F>
@@ -438,17 +452,17 @@ export function RegisterPage() {
                   </button>
                 ))}
               </div>
-              {touched && !idPath && <p data-invalid="true" tabIndex={-1} className="mt-2 text-[length:calc(15px*var(--fs))] text-danger-ink">Please choose one.</p>}
+              {touched && !idPath && <p data-invalid="true" tabIndex={-1} className="mt-2 text-[length:calc(15px*var(--fs))] text-danger-ink">Choose one.</p>}
               {idPath === 'alt' && <AltVerificationStep value={alt} onChange={setAlt} errors={altErrs} touched={touched} />}
               {idPath === 'id' && (<>
               <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <F label="Type of ID" error={touched && !idType ? MSG.choose('the type of ID you will use') : undefined}>
+                <F label="Type of ID" error={touched && !idType ? MSG.choose('the type of ID') : undefined}>
                   <select className={field} value={idType} onChange={(e) => setIdType(e.target.value)} aria-invalid={touched && !idType}>
                     <option value="">Select</option>
                     {ID_TYPES.map((t) => <option key={t}>{t}</option>)}
                   </select>
                 </F>
-                <F label="ID number" error={touched && idNumber.trim().length < 4 ? (idNumber.trim() ? 'This ID number looks too short. Please type it exactly as printed on the card.' : MSG.required('the ID number printed on your card')) : undefined}>
+                <F label="ID number" error={touched && idNumber.trim().length < 4 ? (idNumber.trim() ? 'ID number is too short.' : MSG.required('the ID number')) : undefined}>
                   <input className={field} value={idNumber} onChange={(e) => setIdNumber(e.target.value)} aria-invalid={touched && idNumber.trim().length < 4} />
                 </F>
                 {expiryNeeded && (
@@ -467,7 +481,7 @@ export function RegisterPage() {
                   <div className="grid place-items-center rounded-lg border-2 border-dashed border-line bg-surface-muted px-6 py-10 text-center">
                     <IdCard className="size-10 text-ink-subtle" />
                     <p className="mt-2 text-[length:calc(16px*var(--fs))] font-semibold text-navy-900">Photo of the front of your ID</p>
-                    <p className="text-[length:calc(14.5px*var(--fs))] text-ink-muted">Place it on a plain surface, in good light, with no glare.</p>
+                    <p className="text-[length:calc(15px*var(--fs))] text-ink-muted">Place it on a plain surface, in good light, with no glare.</p>
                   </div>
                 )}
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -476,11 +490,13 @@ export function RegisterPage() {
                 </div>
                 {idFace === 'checking' && <Status tone="info" icon={<Loader2 className="size-4 animate-spin" />}>Checking the photo… (the first time can take a few seconds)</Status>}
                 {idFace === 'found' && <Status tone="success" icon={<CheckCircle2 className="size-4" />}>Face found on the ID.</Status>}
-                {idFace === 'missing' && <Status tone="warning" icon={<CircleHelp className="size-4" />}>We couldn't find a face on this photo. Retake it closer and without glare, or continue and the Barangay Secretary will check it.</Status>}
+                {idFace === 'missing' && <Status tone="warning" icon={<CircleHelp className="size-4" />}>No face found. Retake it closer and without glare, or continue and the Barangay Secretary will check it.</Status>}
+                {idImage && reading && <Status tone="info" icon={<Loader2 className="size-4 animate-spin" />}>Reading the text on your ID…</Status>}
+                {idImage && idText !== null && <IdReading r={checkIdText(idText, { firstName: d.firstName, lastName: d.lastName, idNumber, birthDate: d.birthDate, expiry: expiryNeeded ? idExpiry : undefined })} hasNumber={idNumber.trim().length >= 4} />}
                 {idFileError && <Status tone="danger" icon={<XCircle className="size-4" />}>{idFileError}</Status>}
-                {idFace === 'error' && <Status tone="danger" icon={<XCircle className="size-4" />}>That file could not be read. Please use a JPG or PNG photo.</Status>}
-                {touched && !idImage && <p data-invalid="true" tabIndex={-1} className="mt-2 text-[length:calc(14.5px*var(--fs))] text-danger-ink">Please add a photo of the front of your ID. Tap “Take a photo” or “Upload from files”.</p>}
-                {touched && idImage && idFace === 'checking' && <ErrorText>Please wait a moment. We are still checking your ID photo.</ErrorText>}
+                {idFace === 'error' && <Status tone="danger" icon={<XCircle className="size-4" />}>Use a JPG or PNG photo.</Status>}
+                {touched && !idImage && <p data-invalid="true" tabIndex={-1} className="mt-2 text-[length:calc(15px*var(--fs))] text-danger-ink">Add a photo of your ID.</p>}
+                {touched && idImage && idFace === 'checking' && <ErrorText>Still checking your ID photo.</ErrorText>}
               </div>
               </>)}
             </>
@@ -500,7 +516,7 @@ export function RegisterPage() {
                   selfieDescriptor.current = null
                 }}
               />
-              {touched && !selfie && <p data-invalid="true" tabIndex={-1} className="mt-2 text-[length:calc(14.5px*var(--fs))] text-danger-ink">Please complete the face check above before continuing.</p>}
+              {touched && !selfie && <p data-invalid="true" tabIndex={-1} className="mt-2 text-[length:calc(15px*var(--fs))] text-danger-ink">Complete the face check.</p>}
             </>
           )}
 
@@ -551,13 +567,7 @@ export function RegisterPage() {
 
           {step === 6 && result && (
             <div className="text-center">
-              {result.status === 'auto_approved' ? (
-                <>
-                  <span className="mx-auto grid size-16 place-items-center rounded-full bg-success-tint text-success"><CheckCircle2 className="size-9" /></span>
-                  <h2 className="mt-4 font-display text-[length:calc(24px*var(--fs))] font-extrabold text-navy-900">You're verified!</h2>
-                  <p className="mx-auto mt-2 max-w-md text-[length:calc(16px*var(--fs))] text-ink-muted">Your identity and residency were confirmed. Your account is ready.</p>
-                </>
-              ) : result.alt ? (
+              {result.alt ? (
                 <>
                   <span className="mx-auto grid size-16 place-items-center rounded-full bg-sky-100 text-info"><ShieldCheck className="size-9" /></span>
                   <h2 className="mt-4 font-display text-[length:calc(24px*var(--fs))] font-extrabold text-navy-900">Registration submitted</h2>
@@ -569,16 +579,16 @@ export function RegisterPage() {
                   <span className="mx-auto grid size-16 place-items-center rounded-full bg-sky-100 text-info"><ShieldCheck className="size-9" /></span>
                   <h2 className="mt-4 font-display text-[length:calc(24px*var(--fs))] font-extrabold text-navy-900">Registration submitted</h2>
                   <p className="mx-auto mt-2 max-w-md text-[length:calc(16px*var(--fs))] text-ink-muted">
-                    Some details need to be checked by the Barangay Secretary. This usually takes 1–3 working days. You can sign in once your registration is
-                    approved. If needed, you may also visit the Barangay Hall with your valid ID.
+                    The Barangay Secretary will check your registration. This usually takes 1–3 working days. You can sign in once it is approved.
                   </p>
+                  <div className="mt-4"><Button variant="secondary" onClick={() => go('/register/status', 'forward')}>Check registration status</Button></div>
                 </>
               )}
               <p className="mt-5 inline-block rounded-lg bg-surface-muted px-4 py-2 text-[length:calc(15px*var(--fs))] text-navy-900">
                 Reference no. <span className="font-semibold">{result.referenceNo}</span>
               </p>
               <div className="mt-6">
-                <Button className="h-12 rounded-lg px-6 text-[length:calc(17px*var(--fs))]" onClick={() => go('/login/resident', 'forward')}>Go to sign in</Button>
+                <Button className="h-12 rounded-lg px-6 text-[length:calc(17px*var(--fs))]" onClick={() => go('/login', 'forward')}>Go to sign in</Button>
               </div>
             </div>
           )}
@@ -588,14 +598,14 @@ export function RegisterPage() {
               {touched && stepProblems > 0 && (
                 <p role="alert" className="text-center text-[length:calc(15px*var(--fs))] font-semibold text-danger-ink sm:mr-auto sm:text-left">
                   {step === 2 && idFace === 'checking' && stepProblems === 1
-                    ? 'Still checking your ID photo. Please wait a moment.'
-                    : stepProblems === 1 ? 'Please correct the item marked in red.' : `Please correct the ${stepProblems} items marked in red.`}
+                    ? 'Still checking your ID photo.'
+                    : stepProblems === 1 ? 'Fix the item in red.' : `Fix the ${stepProblems} items in red.`}
                 </p>
               )}
               {!draft.recovered && draft.status !== 'idle' && (
                 <div className="order-last flex flex-wrap items-center justify-center gap-x-3 sm:order-first sm:mr-auto sm:justify-start">
                   <DraftIndicator status={draft.status} />
-                  {draft.status === 'saved' && <button type="button" onClick={discardDraftAndReset} className="text-[length:calc(14px*var(--fs))] font-semibold text-info hover:underline">Clear saved entries</button>}
+                  {draft.status === 'saved' && <button type="button" onClick={discardDraftAndReset} className="text-[length:calc(15px*var(--fs))] font-semibold text-info hover:underline">Clear saved entries</button>}
                 </div>
               )}
               <Button className="order-first h-12 w-full rounded-lg px-7 text-[length:calc(17px*var(--fs))] sm:order-last sm:w-auto" onClick={next} loading={busy} disabled={busy}>
@@ -654,6 +664,9 @@ function LiveSelfie({ value, onDone, onReset }: { value: { image: string; live: 
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('nocam')
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false })
         if (stopped) return
+        // The camera can answer before the preview is on the page (permission already given): wait for it.
+        for (let i = 0; !video.current && i < 40; i++) await new Promise((r) => window.setTimeout(r, 50))
+        if (stopped) { stream.getTracks().forEach((t) => t.stop()); return }
         const v = video.current!
         v.srcObject = stream
         await v.play()
@@ -844,7 +857,7 @@ function LiveSelfie({ value, onDone, onReset }: { value: { image: string; live: 
       {showUpload && (
         <div className="mt-4 text-center text-[length:calc(15px*var(--fs))] text-ink-muted">
           Having trouble? <FilePick inline label="Upload a selfie photo instead" capture="user" onFile={upload} />
-          <span className="block text-[length:calc(14px*var(--fs))]">(Your registration will then be reviewed by the Barangay Secretary.)</span>
+          <span className="block text-[length:calc(15px*var(--fs))]">(Your registration will then be reviewed by the Barangay Secretary.)</span>
         </div>
       )}
     </div>
@@ -860,7 +873,7 @@ function StepList({ steps, idx }: { steps: { k: string; label: string }[]; idx: 
         const now = idx === i
         return (
           <li key={st.k} aria-current={now ? 'step' : undefined} className={cn('flex min-h-12 items-center gap-3 rounded-md border px-3 py-2 text-[length:calc(16px*var(--fs))]', done ? 'border-success/40 bg-success-tint text-navy-900' : now ? 'border-navy-900 bg-navy-900 text-white' : 'border-line bg-surface text-ink-muted')}>
-            <span className={cn('grid size-7 shrink-0 place-items-center rounded-full text-[length:calc(14px*var(--fs))] font-bold', done ? 'bg-success text-white' : now ? 'bg-white text-navy-900' : 'bg-surface-muted text-ink-muted')}>
+            <span className={cn('grid size-7 shrink-0 place-items-center rounded-full text-[length:calc(15px*var(--fs))] font-bold', done ? 'bg-success text-white' : now ? 'bg-white text-navy-900' : 'bg-surface-muted text-ink-muted')}>
               {done ? <Tick className="size-4" /> : i + 1}
             </span>
             <span className="font-semibold">{st.label}</span>
@@ -869,6 +882,21 @@ function StepList({ steps, idx }: { steps: { k: string; label: string }[]; idx: 
         )
       })}
     </ol>
+  )
+}
+
+/** What the reader found on the ID, next to what was typed. It never blocks: the Secretary checks the ID too. */
+function IdReading({ r, hasNumber }: { r: OcrResult; hasNumber: boolean }) {
+  const rows: [string, boolean][] = [['Name', r.found.firstName && r.found.lastName], ...(hasNumber ? [['ID number', r.found.idNumber] as [string, boolean]] : []), ['Birthdate', !!r.found.birthDate], ...(r.found.expiry === undefined ? [] : [['Expiry date', r.found.expiry] as [string, boolean]])]
+  const all = rows.every(([, ok]) => ok)
+  return (
+    <div role="status" className={cn('mt-3 rounded-lg px-4 py-3 text-[length:calc(15.5px*var(--fs))] text-navy-900', r.found.firstName && r.found.lastName ? 'bg-success-tint' : 'bg-warning-tint')}>
+      <p className="font-semibold">{all ? 'Your ID matches what you typed.' : r.result === 'passed' ? 'Your name was read on the ID.' : 'Your name was not found on the ID.'}</p>
+      <ul className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1">
+        {rows.map(([k, ok]) => <li key={k} className="inline-flex items-center gap-1.5">{ok ? <CheckCircle2 className="size-4 text-success" /> : <CircleHelp className="size-4 text-ink-muted" />}{k}: {ok ? 'matches' : 'not read'}</li>)}
+      </ul>
+      {r.result !== 'passed' && <p className="mt-1.5 text-ink-nav">Check that the name you typed is the one on the ID, or retake a clearer photo. You can also continue; the Barangay Secretary will check it.</p>}
+    </div>
   )
 }
 
@@ -883,7 +911,7 @@ function Stepper({ labels, index }: { labels: string[]; index: number }) {
         {labels.map((s, i) => (
           <li key={s} aria-current={i === index ? 'step' : undefined}>
             <span className={cn('block h-1.5 rounded-full transition-colors duration-300', i <= index ? 'bg-navy-900' : 'bg-line')} />
-            <span className={cn('mt-1.5 hidden text-[length:calc(14px*var(--fs))] font-semibold sm:block', i === index ? 'text-navy-900' : 'text-ink-nav')}>{s}</span>
+            <span className={cn('mt-1.5 hidden text-[length:calc(15px*var(--fs))] font-semibold sm:block', i === index ? 'text-navy-900' : 'text-ink-nav')}>{s}</span>
           </li>
         ))}
       </ol>
@@ -903,11 +931,14 @@ function StepTitle({ icon, title, sub }: { icon: ReactNode; title: string; sub: 
   )
 }
 
+/** Marks a field that must be filled in. */
+const Star = () => <span className="text-danger-ink" aria-hidden>*</span>
+
 function F({ label, error, optional, children }: { label: string; error?: string; hint?: string; optional?: boolean; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[length:calc(15px*var(--fs))] font-semibold text-navy-900">
-        {label} {optional && <span className="font-normal text-ink-muted">(optional)</span>}
+      <span className="mb-1.5 block text-[length:calc(16px*var(--fs))] font-semibold text-navy-900">
+        {label} {optional ? <span className="font-normal text-ink-muted">(optional)</span> : <><Star /><span className="sr-only"> required</span></>}
       </span>
       {children}
       {error ? <span className="mt-1.5 block text-[length:calc(15px*var(--fs))] leading-snug text-danger-ink">{error}</span> : null}
@@ -917,8 +948,8 @@ function F({ label, error, optional, children }: { label: string; error?: string
 
 function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex items-center gap-2">
-      <input type="checkbox" className="size-4 accent-[#002132]" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    <label className="flex min-h-11 items-center gap-2.5">
+      <input type="checkbox" className="size-5 shrink-0 accent-[#002132]" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       {label}
     </label>
   )
@@ -934,7 +965,7 @@ function Li({ children }: { children: ReactNode }) {
 }
 
 function ErrorText({ children }: { children: ReactNode }) {
-  return <p className="mt-2 text-[length:calc(14.5px*var(--fs))] text-danger-ink">{children}</p>
+  return <p className="mt-2 text-[length:calc(15px*var(--fs))] text-danger-ink">{children}</p>
 }
 
 function Status({ tone, icon, children }: { tone: 'info' | 'success' | 'warning' | 'danger'; icon: ReactNode; children: ReactNode }) {
@@ -971,7 +1002,7 @@ function Progress({ label, v, active = true }: { label: string; v?: CheckResult;
     <li className={cn('flex items-center gap-3 rounded-lg border border-line px-4 py-3 text-[length:calc(16px*var(--fs))] transition-opacity', active ? 'opacity-100' : 'opacity-50')}>
       {v ? <CheckCircle2 className="size-5 text-success" /> : active ? <Loader2 className="size-5 animate-spin text-navy-600" /> : <span className="size-5 rounded-full border-2 border-line" />}
       <span className="text-navy-900">{label}</span>
-      {v && <span className="ml-auto text-[length:calc(14px*var(--fs))] text-ink-muted">Done</span>}
+      {v && <span className="ml-auto text-[length:calc(15px*var(--fs))] text-ink-muted">Done</span>}
     </li>
   )
 }

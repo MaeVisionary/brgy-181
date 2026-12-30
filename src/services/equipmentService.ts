@@ -1,6 +1,6 @@
 import { BORROWING } from '@/config/barangay'
 import { once } from '@/lib/idempotency'
-import { ROLE_PERMISSIONS } from '@/config/permissions'
+import { hasPermission } from '@/config/userRoles'
 import { mockBorrowings, mockEquipment } from '@/mocks/equipment'
 import { mockNotifications } from '@/mocks/notifications'
 import { mockUsers } from '@/mocks/users'
@@ -50,7 +50,7 @@ export const DEFAULT_POLICY: BorrowingPolicy = { periodDays: BORROWING.periodDay
 export function borrowingPolicy(): BorrowingPolicy {
   try { return { ...DEFAULT_POLICY, ...(JSON.parse(localStorage.getItem(POLICY_KEY) ?? '{}') as Partial<BorrowingPolicy>) } } catch { return DEFAULT_POLICY }
 }
-const can = (u: User, p: Permission) => !!ROLE_PERMISSIONS[u.roleId]?.includes(p) || !!u.extraPermissions?.includes(p)
+const can = (u: User, p: Permission) => hasPermission(u, p)
 export function saveBorrowingPolicy(p: BorrowingPolicy, by: User) {
   if (!can(by, 'system.settings')) throw new ServiceError('forbidden', 'Only the System Administrator can change the borrowing rules.')
   if (!(p.periodDays >= 1 && p.periodDays <= 60) || !(p.graceDays >= 0 && p.graceDays <= 30) || !/^\d{2}:\d{2}$/.test(p.returnTime) || !(p.processingDays >= 0 && p.processingDays <= 10) || !(p.overdueRepeatDays >= 1)) throw new ServiceError('policy', 'Check the borrowing days, grace days, return time and processing days.')

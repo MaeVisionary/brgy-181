@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Panel } from '@/components/ui/Panel'
-import { STORAGE_THRESHOLDS } from '@/config/uploads'
+import { IMAGE_MAX_SIDE, STORAGE_THRESHOLDS } from '@/config/uploads'
 import { formatBytes } from '@/lib/uploads'
 import { storageStats } from '@/services/fileStore'
 
@@ -23,6 +23,7 @@ export function StoragePanel() {
           <input type="number" min={1} value={cap} onChange={(e) => { setCap(e.target.value); try { localStorage.setItem(CAP_KEY, e.target.value) } catch { /* ignore */ } }} className="h-10 w-28 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 text-[length:calc(15px*var(--fs))] text-navy-900" />
         </label>
       </div>
+      <p className="mt-2 max-w-[760px] text-[length:calc(15px*var(--fs))] text-ink-nav">Photos are resized to {IMAGE_MAX_SIDE} pixels and saved as JPG before they are stored, which cuts most phone photos to a few hundred KB. IDs stay readable, but the original full-size photo is not kept. PDFs are stored as they are.</p>
       {level && (
         <p role="alert" className={`mt-3 rounded-md px-3 py-2 text-[length:calc(14.5px*var(--fs))] ${level === 'critical' ? 'bg-danger-tint text-danger-ink' : level === 'warning' ? 'bg-warning-tint text-navy-900' : 'bg-sky-100 text-navy-900'}`}>
           {level === 'critical' ? 'Storage is almost full. New uploads may fail.' : level === 'warning' ? 'Storage is getting full.' : 'Storage use is above 70%.'}

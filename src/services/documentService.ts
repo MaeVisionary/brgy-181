@@ -1,7 +1,7 @@
 import { RESIDENT_SERVICES } from '@/documents/catalog'
 import { once } from '@/lib/idempotency'
 import { addWorkingDays, estimateFor } from './serviceStandardService'
-import { ROLE_PERMISSIONS } from '@/config/permissions'
+import { hasPermission } from '@/config/userRoles'
 import { getDocumentType } from '@/documents/catalog'
 import { isFilled, missingFields, systemValues } from '@/documents/fill'
 import { WORKFLOWS } from '@/documents/workflows'
@@ -67,7 +67,7 @@ function notify(userIds: string[], category: NotificationCategory, title: string
 /** Active accounts holding a permission (role permissions + per-account grants). */
 const usersWith = (p: Permission) =>
   mockUsers
-    .filter((u) => u.status === 'active' && (ROLE_PERMISSIONS[u.roleId].includes(p) || u.extraPermissions?.includes(p)))
+    .filter((u) => u.status === 'active' && (hasPermission(u, p)))
     .map((u) => u.id)
 
 const ownerUserId = (req: DocumentRequest) => mockUsers.find((u) => u.residentId && u.residentId === req.residentId)?.id

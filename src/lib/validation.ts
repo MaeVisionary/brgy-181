@@ -1,18 +1,18 @@
 /**
  * Shared form rules and messages. The same functions run in the form (to show
  * the message under the field) and in the service layer (so a request that
- * skips the form is still refused). Messages say what to fix, with an example.
+ * skips the form is still refused). Messages are short and say what to fix.
  */
 
 export const MSG = {
-  required: (what: string) => `Please enter ${what}. This field is required.`,
-  choose: (what: string) => `Please select ${what}.`,
-  yesNo: 'Please select Yes or No.',
-  email: 'Please enter a valid email address. Example: name@gmail.com',
-  mobile: 'Please enter an 11-digit mobile number that starts with 09. Example: 09171234567',
-  year: (min: number, max: number) => `Please enter a valid year from ${min} to ${max}. Example: 2020`,
-  date: 'Please choose a date.',
-  reason: (min = 10) => `Please explain in a few words (at least ${min} characters).`,
+  required: (what: string) => `Enter ${what}.`,
+  choose: (what: string) => `Select ${what}.`,
+  yesNo: 'Select Yes or No.',
+  email: 'Enter a valid email.',
+  mobile: 'Use 11 digits, starting with 09.',
+  year: (min: number, max: number) => `Enter a year from ${min} to ${max}.`,
+  date: 'Choose a date.',
+  reason: (min = 10) => `Use at least ${min} characters.`,
 }
 
 export const isEmail = (v: string) => /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)*\.[A-Za-z]{2,}$/.test(v.trim())

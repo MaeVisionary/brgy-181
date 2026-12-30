@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '@/auth/useAuth'
 import { DRAFT_TTL, type DraftRecord, discardDraft, draftStorageKey, hasContent, loadDraft, newDraftId, saveDraft } from '@/lib/drafts'
+import { optionalAllowed } from '@/lib/consent'
 import { formatDateTime } from '@/lib/format'
 import { Button } from '@/components/ui/Button'
 
@@ -29,7 +30,8 @@ export function useDraft<T>(form: string, value: T, opts: Options<T> = {}) {
   const owner = opts.owner ?? user?.id ?? ''
   const ttl = opts.ttlHours ?? DRAFT_TTL.default
   const isEmpty = opts.isEmpty ?? ((v: T) => !hasContent(v))
-  const enabled = (opts.enabled ?? true) && !!owner
+  // Unfinished forms are an optional item in the cookie notice: nothing is saved without a yes.
+  const enabled = (opts.enabled ?? true) && !!owner && optionalAllowed()
 
   const [recovered, setRecovered] = useState<DraftRecord<T> | null>(() => {
     if (!owner) return null

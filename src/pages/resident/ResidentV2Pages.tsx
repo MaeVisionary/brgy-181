@@ -1,3 +1,6 @@
+import { ListSearch, matchesSearch } from '@/components/ui/ListSearch'
+import { NoMatch } from './ListFilters'
+import { useStickyState } from '@/hooks/useStickyState'
 import { CalendarClock, CheckCircle2, CircleAlert, Clock, Inbox, Mail, MapPin, Phone, XCircle } from '@/icons'
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -61,7 +64,8 @@ export function MyTransactionsPage() {
   const all = useAsync(() => listMyTransactions(actor), [actor]).data
   const count = (k: 'all' | TransactionKind) => (all ?? []).filter((t) => k === 'all' || t.kind === k).length
   const inKind = (all ?? []).filter((t) => kind === 'all' || t.kind === kind)
-  const shown = inKind.filter((t) => !status || t.status === status)
+  const [q, setQ] = useStickyState('q', '')
+  const shown = inKind.filter((t) => (!status || t.status === status) && matchesSearch(q, [t.referenceNo, t.title]))
   const paged = usePaged(shown)
   // Only statuses that belong to this type and actually occur, with counts.
   const order: readonly ResidentStatus[] = kind === 'all' ? ALL_RESIDENT_STATUSES : STATUSES_BY_KIND[kind]
@@ -93,6 +97,7 @@ export function MyTransactionsPage() {
           </button>
         ))}
       </div>
+      <ListSearch className="mt-4 max-w-[560px]" label="Search name or reference no." value={q} onChange={(v) => { setQ(v); set({}) }} />
       <label className="mt-4 flex items-center gap-3 text-[length:calc(15px*var(--fs))] font-semibold text-navy-900">
         Status
         <select
@@ -108,6 +113,8 @@ export function MyTransactionsPage() {
       <Card className="mt-4 overflow-hidden">
         {all === null ? (
           <div className="space-y-2 p-4">{[0, 1, 2].map((i) => <div key={i} className="h-12 animate-pulse rounded bg-surface-muted" />)}</div>
+        ) : shown.length === 0 && inKind.length > 0 ? (
+          <NoMatch onClear={() => { setQ(''); set({ status: '' }) }} />
         ) : shown.length === 0 ? (
           <div className="flex flex-col items-center px-6 py-12 text-center">
             <Inbox className="size-9 text-ink-subtle" strokeWidth={1.5} />

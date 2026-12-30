@@ -11,7 +11,7 @@ import { ServiceError, mockRequest } from './mockApi'
 import { addResident } from './residentService'
 import { BARANGAY_CONTACT } from '@/config/barangay'
 import { LEGAL_VERSION } from '@/config/legal'
-import { ROLE_PERMISSIONS } from '@/config/permissions'
+import { hasPermission } from '@/config/userRoles'
 import { mockNotifications } from '@/mocks/notifications'
 import { sendEmail, type EmailRecord } from './emailService'
 import { accountNumber, nextNumber } from '@/lib/ids'
@@ -24,8 +24,8 @@ import { MSG, errorSummary, hasErrors, isEmail, isMobile, yearProblem, type Erro
  * Flow: the applicant answers the record questions, uploads a valid ID and takes
  * a live selfie. The browser reads the ID text, compares the faces and looks the
  * person up in the resident records (and the OSCA masterlist when it is loaded on
- * this device). Every check passing → the account is approved automatically.
- * Anything else → the Barangay Secretary's manual verification queue.
+ * this device). These checks only help the Barangay Secretary, who decides every
+ * registration. No account becomes active without that decision.
  *
  * PROTOTYPE LIMITS: registrations and new accounts are saved in this browser's
  * localStorage only, so the Secretary sees them only on the same device. The
@@ -146,13 +146,13 @@ export function ageOn(birthDate: string, today = new Date()): number {
 
 /** Username/email must not belong to another account. */
 /** Account whose registration was rejected: its username and email can be used to register again. */
-const isRejectedAccount = (u: User) => u.status === 'inactive' && mockRegistrations.some((r) => r.accountUserId === u.id && r.status === 'rejected')
+const isRejectedAccount = (u: User) => u.status === 'inactive' && !u.archivedAt && mockRegistrations.some((r) => r.accountUserId === u.id && r.status === 'rejected')
 
 const matches = (u: User, v: string) => u.username.toLowerCase() === v || u.email.toLowerCase() === v
 
 export function identifierTaken(value: string): boolean {
   const v = value.trim().toLowerCase()
-  return !!v && mockUsers.some((u) => matches(u, v) && !isRejectedAccount(u))
+  return !!v && mockUsers.some((u) => !u.archivedAt && matches(u, v) && !isRejectedAccount(u))
 }
 
 // ── Submit ───────────────────────────────────────────────────────────
@@ -182,9 +182,9 @@ export function registrationErrors(input: Pick<RegistrationInput, 'applicant' | 
   if (!a.firstName?.trim()) e.firstName = MSG.required('your first name')
   if (!a.lastName?.trim()) e.lastName = MSG.required('your last name')
   if (a.sex !== 'male' && a.sex !== 'female') e.sex = MSG.choose('Male or Female')
-  if (!a.birthDate || Number.isNaN(new Date(a.birthDate).getTime())) e.birthDate = 'Please enter your birthdate.'
-  else if (new Date(a.birthDate) > new Date()) e.birthDate = 'Your birthdate cannot be a future date.'
-  else if (ageOn(a.birthDate) < MIN_AGE) e.birthDate = `Online registration is for residents ${MIN_AGE} years old and above.`
+  if (!a.birthDate || Number.isNaN(new Date(a.birthDate).getTime())) e.birthDate = 'Enter your birthdate.'
+  else if (new Date(a.birthDate) > new Date()) e.birthDate = 'Birthdate cannot be in the future.'
+  else if (ageOn(a.birthDate) < MIN_AGE) e.birthDate = `You must be ${MIN_AGE} or older.`
   if (!['single', 'married', 'widowed', 'separated', 'live_in'].includes(a.civilStatus ?? '')) e.civilStatus = MSG.choose('your civil status')
   if (!a.houseNo?.trim()) e.houseNo = MSG.required('your house or unit number')
   if (!a.street?.trim()) e.street = MSG.choose('your street')
@@ -194,14 +194,14 @@ export function registrationErrors(input: Pick<RegistrationInput, 'applicant' | 
   if (yp) e.residentSince = yp
   else if (a.birthDate && Number(a.residentSince) < new Date(a.birthDate).getFullYear()) e.residentSince = 'The year you started living here is before your birth year.'
   if (typeof a.voter !== 'boolean') e.voter = MSG.yesNo
-  if (!input.username?.trim() || !/^[a-z0-9._@-]{4,}$/i.test(input.username.trim())) e.username = 'Please use at least 4 characters for your username: letters, numbers, dots, dashes or @.'
+  if (!input.username?.trim() || !/^[a-z0-9._@-]{4,}$/i.test(input.username.trim())) e.username = 'Use 4 or more letters, numbers, dots or dashes for the username.'
   const pw = passwordProblem(input.password ?? '')
   if (pw) e.password = pw
   if (input.alt) return { ...e, ...altErrors(input.alt) }
   if (!input.evidence?.idType) e.idType = MSG.choose('the type of ID you used')
-  if (!input.evidence?.idNumber || input.evidence.idNumber.trim().length < 4) e.idNumber = 'Please enter the ID number printed on your card.'
-  if (!input.evidence?.idImage) e.idImage = 'Please add a photo of your ID.'
-  if (!input.evidence?.selfieImage) e.selfieImage = 'Please complete the face check.'
+  if (!input.evidence?.idNumber || input.evidence.idNumber.trim().length < 4) e.idNumber = 'Enter the ID number.'
+  if (!input.evidence?.idImage) e.idImage = 'Add a photo of your ID.'
+  if (!input.evidence?.selfieImage) e.selfieImage = 'Complete the face check.'
   return e
 }
 
@@ -232,8 +232,6 @@ export async function submitRegistration(input: RegistrationInput): Promise<Resi
   if (record.residentId && mockUsers.some((u) => u.residentId === record.residentId && u.status === 'active')) {
     reasons.push('This resident already has an active online account.')
   }
-  // Without a valid ID a person always decides: never approved automatically.
-  const auto = reasons.length === 0 && !input.alt
 
   const n = mockRegistrations.length + 1
   const id = `reg-self-${Date.now().toString(36)}`
@@ -255,7 +253,7 @@ export async function submitRegistration(input: RegistrationInput): Promise<Resi
     applicant: { ...a, email: user.email },
     matchedResidentId: record.residentId,
     verification: { ocr, masterListMatch: record.result, faceMatch, liveness },
-    status: auto ? 'auto_approved' : 'manual_review',
+    status: 'manual_review',
     privacyNoticeVersion: PRIVACY_NOTICE_VERSION,
     evidence: input.evidence ? { ...input.evidence, recordSource: record.source, reasons } : undefined,
     alt: input.alt ? newAlt(input.alt) : undefined,
@@ -264,9 +262,10 @@ export async function submitRegistration(input: RegistrationInput): Promise<Resi
 
   const hash = await hashPassword(userId, input.password)
   return mockRequest(() => {
-    // Resubmission: the rejected account is replaced; its registration stays on record.
+    // Resubmission: the rejected account is archived (never erased), which frees its username and email.
     for (const old of mockUsers.filter((u) => isRejectedAccount(u) && (matches(u, input.username.trim().toLowerCase()) || matches(u, user.email)))) {
-      mockUsers.splice(mockUsers.indexOf(old), 1)
+      old.archivedAt = reg.submittedAt; old.archivedBy = 'system'
+      rememberAccount(old)
     }
     // Login number from the account sequence (never the resident number; never reused).
     user.accountNo = accountNumber(nextNumber('ACC', mockUsers.map((u) => u.accountNo ?? '')))
@@ -277,9 +276,8 @@ export async function submitRegistration(input: RegistrationInput): Promise<Resi
       ...(input.evidence ? [{ at: reg.submittedAt, by: userId, action: 'ID photo and selfie uploaded' }] : []),
       ...(input.alt ? [{ at: reg.submittedAt, by: userId, action: 'No valid government ID: alternative verification requested', note: altSummary(input.alt) }] : []),
       { at: reg.submittedAt, by: 'system', action: 'Automated checks completed', note: checksNote({ ocr, faceMatch, liveness, masterListMatch: record.result }) },
-      auto ? { at: reg.submittedAt, by: 'system', action: 'Approved automatically: every check passed' } : { at: reg.submittedAt, by: 'system', action: input.alt ? 'Sent for alternative verification' : 'Sent for manual verification', note: reasons.join('; ') || undefined },
+      { at: reg.submittedAt, by: 'system', action: input.alt ? 'Sent for alternative verification' : 'Sent to the Barangay Secretary for approval', note: reasons.join('; ') || 'Every automated check passed' },
     ]
-    if (auto) linkResident(reg)
     try {
       persist()
     } catch (e) {
@@ -288,11 +286,12 @@ export async function submitRegistration(input: RegistrationInput): Promise<Resi
       throw e
     }
     setCredential(userId, { hash, mustChange: false, updatedAt: new Date().toISOString() })
-    audit(user, auto ? 'Registration auto-approved' : input.alt ? 'Registration submitted without a valid ID (alternative verification)' : 'Registration submitted for manual verification', 'Residents', reg.referenceNo)
+    audit(user, input.alt ? 'Registration submitted without a valid ID (alternative verification)' : 'Registration submitted for the Secretary\'s approval', 'Residents', reg.referenceNo)
     if (reg.alt) {
       notifyStaff(verifiers(), 'Registration without a valid ID', `${reg.referenceNo}: ${a.firstName} ${a.lastName} · ${altSummary(input.alt!)}`, reg)
       void tellApplicant(reg, 'We received your registration', `Your registration was received. Because you registered without a valid government ID, the Barangay Secretary will verify your identity and residency${reg.alt.inPersonRequested ? ' and contact you to set a visit to the Barangay Hall' : ''}. Status: ${ALT_STATUS_LABEL[reg.alt.status]}.`)
     }
+    else notifyStaff(verifiers(), 'New resident registration', `${reg.referenceNo}: ${a.firstName} ${a.lastName} is waiting for your approval`, reg)
     remember(onceKey, reg.id)
     return reg
   })
@@ -307,7 +306,7 @@ const checksNote = (v: { ocr: CheckResult; faceMatch: CheckResult; liveness: Che
 const log = (reg: ResidentRegistration, by: string, action: string, note?: string) => {
   reg.history = [...(reg.history ?? []), { at: new Date().toISOString(), by, action, note: note?.trim() || undefined }]
 }
-const hasPerm = (u: User, p: Permission) => !!(ROLE_PERMISSIONS[u.roleId]?.includes(p) || u.extraPermissions?.includes(p))
+const hasPerm = (u: User, p: Permission) => hasPermission(u, p)
 /** Punong Barangay: acts on reports about approved registrations. */
 export const canOverrideRegistration = (u: User) => hasPerm(u, 'residents.override')
 const canOpenRegistration = (u: User) => canVerify(u) || canOverrideRegistration(u)
@@ -422,7 +421,7 @@ export function decideRegistration(id: string, decision: 'approved' | 'rejected'
   return mockRequest(() => {
     const reg = mockRegistrations.find((r) => r.id === id)
     if (!reg) throw new ServiceError('not_found', 'Registration not found.')
-    if (!(ROLE_PERMISSIONS[by.roleId]?.includes('residents.approve') || by.extraPermissions?.includes('residents.approve'))) throw new ServiceError('forbidden', 'You cannot decide registrations.')
+    if (!hasPermission(by, 'residents.approve')) throw new ServiceError('forbidden', 'You cannot decide registrations.')
     if (reg.status !== 'manual_review') throw new ServiceError('decided', 'This registration was already decided.')
     if (decision === 'rejected' && !note.trim()) throw new ServiceError('note', 'Add the reason for rejecting.')
     if (reg.alt && decision === 'approved' && reg.alt.status !== 'verified') throw new ServiceError('alt', 'Complete the alternative verification (identity and residency) before approving.')
@@ -466,7 +465,7 @@ export const IN_PERSON_REASONS = [
   'Additional supporting documents are needed.',
 ] as const
 
-const canVerify = (u: User) => !!(ROLE_PERMISSIONS[u.roleId]?.includes('residents.verify') || u.extraPermissions?.includes('residents.verify'))
+const canVerify = (u: User) => hasPermission(u, 'residents.verify')
 
 /** Email text built only from real applicant data and what the Secretary entered. */
 export function inPersonEmail(reg: ResidentRegistration, v: { reason: string; bring: string; date?: string; time?: string; notes?: string }) {
@@ -693,7 +692,7 @@ export async function altMarkVerified(id: string, d: { evidenceReviewed: string;
 /** Reject with a legitimate reason (never for lacking a government ID). The applicant may register again or ask for reconsideration. */
 export async function altReject(id: string, d: { reason: (typeof ALT_REJECT_REASONS)[number]; remarks: string }, by: User): Promise<ResidentRegistration> {
   const { reg, alt } = altOf(id, by)
-  if (!(ROLE_PERMISSIONS[by.roleId]?.includes('residents.reject') || by.extraPermissions?.includes('residents.reject'))) throw new ServiceError('forbidden', 'You cannot reject registrations.')
+  if (!hasPermission(by, 'residents.reject')) throw new ServiceError('forbidden', 'You cannot reject registrations.')
   if (!ALT_REJECT_REASONS.includes(d.reason)) throw new ServiceError('reason', 'Choose the reason for rejecting.')
   if (d.remarks.trim().length < 10) throw new ServiceError('remarks', 'Describe what was found (at least 10 characters).')
   const now = new Date().toISOString()

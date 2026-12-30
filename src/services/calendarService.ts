@@ -1,4 +1,4 @@
-import { ROLE_PERMISSIONS } from '@/config/permissions'
+import { hasPermission } from '@/config/userRoles'
 import { mockNotifications } from '@/mocks/notifications'
 import { mockUsers } from '@/mocks/users'
 import type { Permission, User } from '@/types/auth'
@@ -20,7 +20,7 @@ import { serviceRule } from './schedulingService'
  * and the Punong Barangay and affected people are told.
  */
 
-const can = (u: User, p: Permission) => !!ROLE_PERMISSIONS[u.roleId]?.includes(p) || !!u.extraPermissions?.includes(p)
+const can = (u: User, p: Permission) => hasPermission(u, p)
 const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
 function notify(userIds: string[], title: string, body: string, link: string) {
   const now = new Date().toISOString()

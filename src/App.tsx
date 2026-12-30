@@ -1,4 +1,5 @@
-import { CalendarManagePage, MyCalendarPage } from '@/pages/calendar/CalendarPages'
+import { AddResidentPage } from '@/pages/residents/AddResidentPage'
+import { CalendarManagePage, MyCalendarPage, OfficialCalendarPage } from '@/pages/calendar/CalendarPages'
 import { AnnouncementAdminPage, AnnouncementEditorPage, AnnouncementsAdminPage, ResidentAnnouncementPage, ResidentAnnouncementsPage } from '@/pages/announcements/AnnouncementPages'
 import { AppointmentDetailPage, AppointmentsPage, BookVisitPage, MyAppointmentPage, MyAppointmentsPage } from '@/pages/appointments/AppointmentPages'
 import { ConcernIssuePage, ConcernsPage, MyConcernPage } from '@/pages/concerns/ConcernPages'
@@ -11,8 +12,8 @@ import { allLeaves } from '@/config/navigation'
 import type { Permission, Portal } from '@/types/auth'
 import { HomePage } from '@/pages/public/HomePage'
 import { PrivacyPage, TermsPage } from '@/pages/public/LegalPages'
-import { PortalPage } from '@/pages/public/PortalPage'
-import { RoleLoginPage } from '@/pages/public/RoleLoginPage'
+import { LoginPage } from '@/pages/public/LoginPage'
+import { CookieConsent } from '@/components/layout/CookieConsent'
 import { ForgotPasswordPage } from '@/pages/public/ForgotPasswordPage'
 import { RegisterPage } from '@/pages/public/RegisterPage'
 import { RegistrationStatusPage } from '@/pages/public/RegistrationStatusPage'
@@ -27,6 +28,7 @@ import { PreviewPage } from '@/pages/documents/PreviewPage'
 import { RequestDetailPage } from '@/pages/documents/RequestDetailPage'
 import { TemplatesPage } from '@/pages/documents/TemplatesPage'
 import { ActivityPage, HealthPage, PersonnelPage, RolesPage, SettingsPage } from '@/pages/admin/AdminPages'
+import { UserAccountPage } from '@/pages/admin/UserAccountPage'
 import { UsersPage } from '@/pages/admin/UserAccountsPage'
 import { CaseDetailPage } from '@/pages/cases/CaseDetailPage'
 import { NewCasePage } from '@/pages/cases/NewCasePage'
@@ -65,13 +67,16 @@ const guard = (anyOf: Permission[], portal: Portal, el: ReactNode) => (
 
 export default function App() {
   return (
+    <>
+    <CookieConsent />
     <Routes>
-      {/* Public portal: Homepage → account type → role-specific login */}
+      {/* Public portal: Homepage → one login form for everyone. Older addresses still work. */}
       <Route path="/" element={<HomePage />} />
-      <Route path="/portal" element={<PortalPage />} />
-      <Route path="/login" element={<Navigate to="/portal" replace />} />
-      <Route path="/login/:role" element={<RoleLoginPage />} />
-      <Route path="/forgot-password/:role" element={<ForgotPasswordPage />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/portal" element={<Navigate to="/login" replace />} />
+      <Route path="/login/:role" element={<Navigate to="/login" replace />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/forgot-password/:role" element={<Navigate to="/forgot-password" replace />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/register/status" element={<RegistrationStatusPage />} />
       <Route path="/account-recovery/new" element={<RecoveryRequestPage />} />
@@ -103,6 +108,7 @@ export default function App() {
           <Route path="/residents/registrations/:id" element={guard(['residents.verify', 'residents.override'], 'personnel', <RegistrationDetailPage />)} />
           <Route path="/residents/change-requests" element={guard(['residents.approve'], 'personnel', <ChangeRequestsPage />)} />
           <Route path="/residents/import" element={<Navigate to="/residents" replace />} />
+          <Route path="/residents/new" element={guard(['residents.create'], 'personnel', <AddResidentPage />)} />
           <Route path="/residents/:id" element={guard(['residents.view'], 'personnel', <ResidentProfilePage />)} />
 
           {/* Katarungang Pambarangay */}
@@ -119,6 +125,7 @@ export default function App() {
 
           {/* System administration */}
           <Route path="/admin/users" element={guard(['users.manage'], 'admin', <UsersPage />)} />
+          <Route path="/admin/users/:id" element={guard(['users.manage'], 'admin', <UserAccountPage />)} />
           <Route path="/account-recovery" element={<RequirePermission anyOf={['residents.verify', 'users.manage', 'security.approve']}><AccountRecoveryPage /></RequirePermission>} />
           <Route path="/account-recovery/:id" element={<RequirePermission anyOf={['residents.verify', 'users.manage', 'security.approve']}><AccountRecoveryDetailPage /></RequirePermission>} />
           <Route path="/admin/security" element={<RequirePermission anyOf={['security.approve']}><SecurityPage /></RequirePermission>} />
@@ -148,6 +155,7 @@ export default function App() {
           <Route path="/my/contact" element={guard([], 'resident', <ContactPage />)} />
           <Route path="/my/announcements" element={guard([], 'resident', <ResidentAnnouncementsPage />)} />
           <Route path="/my/announcements/:id" element={guard([], 'resident', <ResidentAnnouncementPage />)} />
+          <Route path="/my-calendar" element={guard(['documents.approve'], 'personnel', <OfficialCalendarPage />)} />
           <Route path="/calendar" element={<RequirePermission anyOf={['calendar.manage', 'system.settings', 'announcements.approve']}><CalendarManagePage /></RequirePermission>} />
           <Route path="/my/calendar" element={guard([], 'resident', <MyCalendarPage />)} />
           <Route path="/announcements" element={guard(['announcements.manage', 'announcements.approve'], 'personnel', <AnnouncementsAdminPage />)} />
@@ -173,5 +181,6 @@ export default function App() {
         </Route>
       </Route>
     </Routes>
+    </>
   )
 }

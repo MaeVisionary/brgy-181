@@ -7,7 +7,7 @@ import { Panel } from '@/components/ui/Panel'
 import { CHAIRMAN, OFFICIALS, SECRETARY, officialByPosition } from '@/config/barangay'
 import { ROLES } from '@/config/permissions'
 import { formatDateTime, initials } from '@/lib/format'
-import { mockUsers } from '@/mocks/users'
+import { nameAt } from '@/mocks/users'
 import { listAudit } from '@/services/auditService'
 import type { RoleId } from '@/types/auth'
 import { DashHeader, ListPanel, PopulationByStreet, Row, Stat, ViewAll, MyRecentActivity } from './shared'
@@ -16,6 +16,7 @@ import { accountRows, filterAccounts, type AccountStatus } from '@/services/acco
 import { listUsers } from '@/services/userService'
 import { listRegistrations } from '@/services/registrationService'
 import { useHealth } from '@/services/healthService'
+import { TopConcerns } from './TopConcerns'
 import { HealthList } from '@/pages/admin/AdminPages'
 import { useAsync } from '@/hooks/useAsync'
 import { useDocActor } from '@/hooks/useDocActor'
@@ -45,12 +46,13 @@ function CouncilList({ highlight }: { highlight?: string }) {
 
 /** Kagawad: member of the Barangay Council; no committee assignments are documented. */
 export function KagawadDashboard() {
-  const { user } = useAuth()
+  const { user, can } = useAuth()
   return (
     <>
       <DashHeader overview="Barangay Overview" subtitle="" />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="space-y-4">
+          {can('concerns.view') && <TopConcerns />}
           <AssignedComplaints />
           <PopulationByStreet />
         </div>
@@ -107,7 +109,7 @@ export function AdminDashboard() {
         to="/admin/activity"
         items={audit}
         empty="No activity recorded yet. Sign-ins, account changes, exports and record access appear here."
-        render={(a) => <Row to="/admin/activity" title={a.action} meta={`${mockUsers.find((u) => u.id === a.userId)?.fullName ?? a.userId} · ${formatDateTime(a.timestamp)}`} />}
+        render={(a) => <Row to="/admin/activity" title={a.action} meta={`${nameAt(a.userId, a.timestamp) ?? a.userId} · ${formatDateTime(a.timestamp)}`} />}
       />
     </>
   )

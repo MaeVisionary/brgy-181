@@ -47,6 +47,7 @@ export function useTrail() {
 }
 
 const DETAIL_LABELS: [RegExp, string][] = [
+  [/^\/admin\/users\/[^/]+$/, 'Account'],
   [/^\/documents\/approvals$/, 'Approvals'],
   [/^\/documents\/[^/]+\/preview$/, 'Document preview'],
   [/^\/appointments\/[^/]+$/, 'Appointment'],

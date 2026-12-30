@@ -4,11 +4,11 @@ import type { Permission, Portal } from '@/types/auth'
 import { AccessDenied } from '@/pages/system/AccessDenied'
 import { useAuth } from './useAuth'
 
-/** Redirects to the portal when nobody is signed in; forces a new password after a reset. */
+/** Redirects to the login form when nobody is signed in; forces a new password after a reset. */
 export function RequireAuth() {
   const { user, mustChangePassword } = useAuth()
   const location = useLocation()
-  if (!user) return <Navigate to={location.pathname.startsWith('/my/') ? '/login/resident' : '/portal'} replace state={{ from: location.pathname }} />
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />
   if (mustChangePassword && location.pathname !== '/account') return <Navigate to="/account" replace />
   return <Outlet />
 }

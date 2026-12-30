@@ -54,6 +54,9 @@ export const ROLES: Record<RoleId, Role> = {
   },
 }
 
+/** Order used when roles are listed. */
+export const DEFAULT_ROLE_ORDER: RoleId[] = ['system_admin', 'chairman', 'secretary', 'kagawad', 'property_custodian', 'resident']
+
 export const ROLE_PERMISSIONS: Record<RoleId, readonly Permission[]> = {
   system_admin: ['users.manage', 'roles.manage', 'audit_logs.view', 'system.settings', 'system.health', 'security.approve'],
 

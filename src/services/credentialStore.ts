@@ -100,13 +100,13 @@ export function temporaryPassword(): string {
 export const PASSWORD_MIN = 12
 const COMMON = ['password', 'qwerty', '123456', '12345678', '123456789', '1234567890', 'iloveyou', 'admin', 'welcome', 'letmein', 'monkey', 'dragon', 'sunshine', 'princess', 'football', 'baseball', 'barangay', 'brgy181', 'barangay181', 'manila', 'tondo', 'philippines', 'pilipinas', 'mahalkita', 'iloveyou1', 'abcdefgh', 'aaaaaaaa', 'passw0rd', 'changeme', 'resident', 'kapetuwingumagasatondo']
 export function passwordProblem(pw: string, ctx: { email?: string; username?: string } = {}): string | null {
-  if (pw.length < PASSWORD_MIN) return `Use at least ${PASSWORD_MIN} characters. A short sentence you can remember works well, for example "kape tuwing umaga sa Tondo".`
+  if (pw.length < PASSWORD_MIN) return `Use at least ${PASSWORD_MIN} characters.`
   if (pw.length > 128) return 'Use 128 characters or fewer.'
   const low = pw.toLowerCase().replace(/\s+/g, '')
-  if (/^(.)\1+$/.test(low) || /^(0123456789|1234567890|abcdefghijkl)/.test(low)) return 'This password is too easy to guess. Please choose another.'
-  if (COMMON.some((c) => low === c || low.replace(/\d+$/, '') === c || low.replace(/[^a-z]/g, '') === c)) return 'This password is commonly used and easy to guess. Please choose another.'
+  if (/^(.)\1+$/.test(low) || /^(0123456789|1234567890|abcdefghijkl)/.test(low)) return 'Too easy to guess.'
+  if (COMMON.some((c) => low === c || low.replace(/\d+$/, '') === c || low.replace(/[^a-z]/g, '') === c)) return 'Too common. Choose another.'
   const local = ctx.email?.split('@')[0]?.toLowerCase()
-  if ((local && local.length >= 4 && low.includes(local)) || (ctx.username && ctx.username.length >= 4 && low.includes(ctx.username.toLowerCase()))) return 'Do not use your username or email in your password.'
+  if ((local && local.length >= 4 && low.includes(local)) || (ctx.username && ctx.username.length >= 4 && low.includes(ctx.username.toLowerCase()))) return 'Do not include your username or email.'
   return null
 }
 

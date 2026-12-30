@@ -4,7 +4,7 @@ import { KP } from '@/config/barangay'
 import { mockCases } from '@/mocks/cases'
 import { mockNotifications } from '@/mocks/notifications'
 import { mockUsers } from '@/mocks/users'
-import { ROLE_PERMISSIONS } from '@/config/permissions'
+import { hasPermission } from '@/config/userRoles'
 import type { Permission, User } from '@/types/auth'
 import type { CaseStage, Hearing, HearingKind, KPCase, Availability, AvailabilityWho, Party } from '@/types/case'
 import { ServiceError, mockRequest } from './mockApi'
@@ -172,7 +172,7 @@ function notify(userIds: string[], title: string, body: string, link: string, ca
   window.dispatchEvent(new Event('bmis:notifications-changed'))
 }
 
-const usersWith = (p: Permission) => mockUsers.filter((u) => u.status === 'active' && (ROLE_PERMISSIONS[u.roleId].includes(p) || u.extraPermissions?.includes(p))).map((u) => u.id)
+const usersWith = (p: Permission) => mockUsers.filter((u) => u.status === 'active' && (hasPermission(u, p))).map((u) => u.id)
 const partyUserIds = (c: KPCase) =>
   mockUsers.filter((u) => u.residentId && [...c.complainants, ...c.respondents].some((p) => p.residentId === u.residentId)).map((u) => u.id)
 
@@ -430,7 +430,7 @@ export function submitComplaint(input: ResidentComplaintInput, a: CaseActor, me:
       internalNotes: [],
     }
     mockCases.unshift(c)
-    const staff = mockUsers.filter((u) => u.status === 'active' && (ROLE_PERMISSIONS[u.roleId]?.includes('cases.manage') || u.extraPermissions?.includes('cases.manage'))).map((u) => u.id)
+    const staff = mockUsers.filter((u) => u.status === 'active' && (hasPermission(u, 'cases.manage'))).map((u) => u.id)
     notify(staff, 'New complaint filed', `${c.caseNo} · ${input.category}`, `/cases/${c.id}`, 'complaint')
     notify([a.user.id], 'Complaint received', `${c.caseNo} · the barangay will review it.`, `/my/complaints/${c.id}`, 'complaint')
     return c
@@ -439,7 +439,7 @@ export function submitComplaint(input: ResidentComplaintInput, a: CaseActor, me:
 
 /** Kagawads who can be assigned to a complaint. */
 export function assignableKagawads() {
-  return mockUsers.filter((u) => u.status === 'active' && (ROLE_PERMISSIONS[u.roleId]?.includes('cases.assigned') || u.extraPermissions?.includes('cases.assigned')))
+  return mockUsers.filter((u) => u.status === 'active' && (hasPermission(u, 'cases.assigned')))
 }
 
 /** Case personnel assign Kagawads; each newly assigned Kagawad is notified. */

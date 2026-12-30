@@ -120,7 +120,7 @@ export function ConcernsPage() {
         </Panel>
       )}
 
-      <Panel className="mt-4" title="Issues" bodyClassName="px-0 py-0">
+      <Panel className="mt-4" title="Issues, most urgent first" bodyClassName="px-0 py-0">
         <div className="grid grid-cols-2 gap-2 border-b border-line-soft px-4 py-3 sm:grid-cols-3 lg:grid-cols-5">
           <Select aria-label="Priority" value={f.priority} onChange={(e) => filter({ priority: e.target.value })}><option value="">All priorities</option>{(['critical', 'high', 'normal', 'low'] as Priority[]).map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}</Select>
           <Select aria-label="Status" value={f.status} onChange={(e) => filter({ status: e.target.value })}><option value="active">Not resolved</option><option value="all">All statuses</option>{(Object.keys(ISSUE_STATUS_LABEL) as IssueStatus[]).map((s) => <option key={s} value={s}>{ISSUE_STATUS_LABEL[s]}</option>)}</Select>
@@ -133,9 +133,11 @@ export function ConcernsPage() {
             {paged.slice.map((i) => (
               <li key={i.id}>
                 <Link to={`/concerns/${i.id}`} className="flex min-h-[64px] items-center gap-3 px-5 py-3 hover:bg-sky-50 active:bg-sky-100">
+                  {i.rank > 0 && <span aria-label={`Rank ${i.rank}`} className="grid size-9 shrink-0 place-items-center rounded-full bg-sky-100 font-semibold tabular-nums text-navy-900">{i.rank}</span>}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[length:calc(16.5px*var(--fs))] font-semibold text-navy-900">{i.title}</span>
-                    <span className="block truncate text-[length:calc(14.5px*var(--fs))] text-ink-muted">{i.street ?? 'Street not given'} · {i.reports} report{i.reports === 1 ? '' : 's'} · {i.uniqueResidents} resident{i.uniqueResidents === 1 ? '' : 's'}</span>
+                    <span className="block text-[length:calc(15px*var(--fs))] text-ink-nav">{i.street ?? 'Street not given'} · {i.reports} report{i.reports === 1 ? '' : 's'} · {i.uniqueResidents} resident{i.uniqueResidents === 1 ? '' : 's'}</span>
+                    {i.keywords.length > 0 && <span className="block text-[length:calc(15px*var(--fs))] text-ink-nav">Repeated: {i.keywords.map((k) => `${k.word} (${k.residents})`).join(', ')}</span>}
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-1">
                     {(i.priority === 'critical' || i.priority === 'high') && <Badge tone={PRIORITY_TONE[i.priority]}>{PRIORITY_LABEL[i.priority]}</Badge>}

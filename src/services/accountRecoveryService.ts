@@ -1,4 +1,4 @@
-import { ROLE_PERMISSIONS } from '@/config/permissions'
+import { hasAnyRole, hasPermission } from '@/config/userRoles'
 import { mockNotifications } from '@/mocks/notifications'
 import { mockUsers, rememberAccount } from '@/mocks/users'
 import type { RoleId, User } from '@/types/auth'
@@ -63,11 +63,11 @@ const KEY = 'bmis.recoveryRequests'
 const RATE = 'bmis.recoveryRate'
 const read = (): RecoveryRequest[] => { try { return JSON.parse(localStorage.getItem(KEY) ?? '[]') } catch { return [] } }
 const save = (l: RecoveryRequest[]) => { try { localStorage.setItem(KEY, JSON.stringify(l)) } catch { /* storage unavailable */ } }
-const can = (u: User, p: string) => !!((ROLE_PERMISSIONS[u.roleId] as readonly string[] | undefined)?.includes(p) || u.extraPermissions?.includes(p as never))
+const can = (u: User, p: string) => hasPermission(u, p)
 
 /** Which reviewer role handles this account. */
 const reviewerFor = (role: RoleId | undefined, type: 'resident' | 'personnel'): ReviewerRole => (role === 'system_admin' ? 'chairman' : type === 'resident' && (!role || role === 'resident') ? 'secretary' : 'system_admin')
-const isReviewer = (u: User, r: ReviewerRole) => (r === 'secretary' ? can(u, 'residents.verify') && u.roleId === 'secretary' : r === 'system_admin' ? can(u, 'users.manage') : u.roleId === 'chairman' && can(u, 'security.approve'))
+const isReviewer = (u: User, r: ReviewerRole) => (r === 'secretary' ? can(u, 'residents.verify') && hasAnyRole(u, ['secretary']) : r === 'system_admin' ? can(u, 'users.manage') : u.roleId === 'chairman' && can(u, 'security.approve'))
 export const canReviewRecovery = (u: User) => (['secretary', 'system_admin', 'chairman'] as ReviewerRole[]).some((r) => isReviewer(u, r))
 const notify = (ids: string[], title: string, body: string, link?: string) => {
   const now = new Date().toISOString()
@@ -100,7 +100,7 @@ export function submitRecovery(i: RecoveryInput): Promise<{ ref: string }> {
     if (rate.length >= 3) throw new ServiceError('limit', 'Too many requests from this device. Please wait an hour, or visit the Barangay Hall.')
     localStorage.setItem(RATE, JSON.stringify([...rate, now]))
     const id = i.identifier.trim().toLowerCase()
-    const u = mockUsers.find((x) => x.username.toLowerCase() === id || x.email.toLowerCase() === id)
+    const u = mockUsers.find((x) => !x.archivedAt && (x.username.toLowerCase() === id || x.email.toLowerCase() === id))
     // A resident request cannot reach a personnel account (and vice versa): it is routed by the account found.
     const type = u && u.roleId !== 'resident' ? 'personnel' : i.accountType
     const list = read()
@@ -188,7 +188,7 @@ export async function approveRecovery(id: string, reason: string, sendTo: 'regis
   const { q } = own(id, by)
   const given = confirmedEmail?.trim().toLowerCase()
   if (given && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(given)) throw new ServiceError('email', 'Please enter a valid email address, for example name@example.com.')
-  if (given && mockUsers.some((x) => x.id !== q.matchedUserId && x.email.toLowerCase() === given)) throw new ServiceError('email', 'This e-mail address is already used by another account.')
+  if (given && mockUsers.some((x) => x.id !== q.matchedUserId && !x.archivedAt && x.email.toLowerCase() === given)) throw new ServiceError('email', 'This e-mail address is already used by another account.')
   if (given) q.newEmail = given
   if (q.status === 'rejected' || q.status === 'completed' || q.status === 'approved') throw new ServiceError('closed', 'This request is already decided.')
   if (!q.findings.length) throw new ServiceError('findings', 'Record how the person\'s identity was verified before approving.')

@@ -1,7 +1,7 @@
 import { DOCUMENT_TYPES, getDocumentType, writeRequirementOverride } from '@/documents/catalog'
 import type { User } from '@/types/auth'
 import type { DocumentTypeId } from '@/types/document'
-import { ROLE_PERMISSIONS } from '@/config/permissions'
+import { hasPermission } from '@/config/userRoles'
 import { audit } from './auditService'
 import { ServiceError, mockRequest } from './mockApi'
 
@@ -12,7 +12,7 @@ import { ServiceError, mockRequest } from './mockApi'
  * Barangay Personnel with permission, with the change logged.
  */
 const allowed = (u: User) =>
-  ['documents.process', 'system.settings'].some((p) => ROLE_PERMISSIONS[u.roleId].includes(p as never) || u.extraPermissions?.includes(p as never))
+  ['documents.process', 'system.settings'].some((p) => hasPermission(u, p))
 
 export function canEditRequirements(u: User | null | undefined): boolean {
   return !!u && allowed(u)

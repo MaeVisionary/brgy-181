@@ -117,6 +117,8 @@ export interface PriorityFacts {
   /** Reports in the last 7 days vs the 7 days before. */
   recent: number
   previous: number
+  /** Residents who used the most repeated word across all open concerns of this kind. */
+  repeated?: Keyword
 }
 
 /** Priority with the reason shown to staff. A single hazard report outranks any count. */
@@ -127,6 +129,37 @@ export function computePriority(f: PriorityFacts): { priority: Priority; reason:
   const safetyRelated = ['Public safety', 'Streetlights and electrical', 'Drainage and flooding', 'Water supply'].includes(f.category)
   if (f.uniqueResidents >= 5 || (safetyRelated && f.uniqueResidents >= 3)) return { priority: 'high', reason: `High: ${people} describe the same problem in one place.`, trend }
   if (f.daysOpen >= 14 && f.uniqueResidents >= 2) return { priority: 'high', reason: `High: unresolved for ${f.daysOpen} days with ${people}.`, trend }
+  if (f.repeated && f.repeated.residents >= 5) return { priority: 'high', reason: `High: “${f.repeated.word}” is repeated by ${f.repeated.residents} residents (${people} here).`, trend }
   if (f.uniqueResidents === 1 && ['Noise', 'Stray animals', 'Other', 'Environment'].includes(f.category)) return { priority: 'low', reason: `Low: ${people}; can be scheduled or monitored.`, trend }
   return { priority: 'normal', reason: `Normal: ${people}.`, trend }
 }
+
+// ── Repeated words ───────────────────────────────────────────────────
+/** Common words (English and Filipino) that say nothing about the problem. */
+const STOP = new Set('about after again also and ang ang are ating been before because but can cannot could dahil daw dito doon every from gabi hanggang has have here hindi ito iyon kami kasi kaya lagi lang mga mula na nasa natin near ng ngayon nila not our out palagi para paki please po rin sana since sobra some street that the their them there these they this those very was were when where which while will with without would yung wala walang may mayroon been being into than then day days night time people residents resident area barangay house still already many much more most week weeks month months year since last corner kanto beside front malapit harap'.split(' '))
+
+export interface Keyword { word: string; residents: number }
+/**
+ * Words repeated by different residents, most repeated first. Words that mean the same problem count
+ * together ("streetlight", "ilaw" and "madilim" are all "streetlight"). A resident counts once per word,
+ * so sending the same report many times does not raise it. Free, runs in the browser, no AI service.
+ */
+export function repeatedKeywords(reports: { residentId: string; text: string }[], min = 2): Keyword[] {
+  const by = new Map<string, Set<string>>()
+  for (const r of reports) {
+    const add = (key: string) => by.set(key, (by.get(key) ?? new Set()).add(r.residentId))
+    const concepts = [...conceptsOf(r.text)]
+    concepts.forEach((c) => add(c.toLowerCase().replace(/_/g, ' ')))
+    const covered = new Set(concepts.flatMap((c) => CONCEPTS[c].words.flatMap((w) => w.split(' '))))
+    for (const w of new Set(norm(r.text).trim().split(' ').filter((x) => x.length > 3 && !STOP.has(x) && !/^\d+$/.test(x)))) {
+      // "lights" and "light" are the same word here.
+      const key = w.length > 4 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w
+      if (!covered.has(key) && !covered.has(w)) add(key)
+    }
+  }
+  return [...by].map(([word, who]) => ({ word, residents: who.size })).filter((k) => k.residents >= min).sort((a, b) => b.residents - a.residents || a.word.localeCompare(b.word))
+}
+
+/** Order among concerns: priority first, then this score (more residents, more repeated words, more recent, longer unresolved). */
+export const rankScore = (f: { priority: Priority; uniqueResidents: number; topKeyword: number; recent: number; daysOpen: number }) =>
+  RANK[f.priority] * 1000 + f.uniqueResidents * 10 + f.topKeyword * 6 + f.recent * 3 + Math.min(f.daysOpen, 30) / 3

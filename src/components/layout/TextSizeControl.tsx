@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { optionalAllowed } from '@/lib/consent'
 import { cn } from '@/lib/cn'
 
 export type TextSize = 'small' | 'default' | 'large'
@@ -18,6 +19,8 @@ export function readTextSize(): TextSize {
 /** Applies the text size to <html> and remembers it on this device. */
 export function applyTextSize(size: TextSize) {
   document.documentElement.dataset.text = size
+  // Remembered only when optional items were accepted in the cookie notice.
+  if (!optionalAllowed()) return
   try {
     localStorage.setItem(KEY, size)
   } catch {

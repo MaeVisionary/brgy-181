@@ -15,6 +15,7 @@ import { TestAccountBar } from './TestAccountBar'
 import { isTestUser } from '@/config/testAccount'
 import { Sidebar } from './Sidebar'
 import { BottomNav } from './BottomNav'
+import { LawLink } from '@/components/ui/LawLink'
 import { LegalLinks } from './LegalLinks'
 import { TextSizeControl } from './TextSizeControl'
 import { cleanupAbandoned } from '@/services/fileStore'
@@ -96,7 +97,7 @@ export function AppShell() {
           type="button"
           onClick={toggle}
           aria-label={mobileOpen ? 'Close menu' : 'Toggle menu'}
-          className="hidden size-11 place-items-center md:grid rounded-[var(--radius-control)] text-navy-900 hover:bg-surface-muted"
+          className="-ml-2 grid size-11 shrink-0 place-items-center rounded-[var(--radius-control)] text-navy-900 hover:bg-surface-muted"
         >
           {mobileOpen ? <X className="size-5" /> : <Menu className="size-5" />}
         </button>
@@ -156,7 +157,7 @@ export function AppShell() {
           <div className="mx-auto w-full max-w-[1600px]">
             <Outlet />
             <footer className="mt-10 flex flex-col gap-x-8 border-t border-line pt-3 md:flex-row md:items-center md:justify-between print:hidden">
-              <p className="text-[length:calc(14px*var(--fs))] text-ink-muted">Personal information here is protected by the Data Privacy Act of 2012 (RA 10173).</p>
+              <p className="text-[length:calc(14px*var(--fs))] text-ink-muted">Personal information here is protected by the <LawLink>Data Privacy Act of 2012 (RA 10173)</LawLink>.</p>
               <LegalLinks className="shrink-0" />
             </footer>
           </div>

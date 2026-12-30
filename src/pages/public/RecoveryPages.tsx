@@ -40,17 +40,17 @@ export function RecoveryRequestPage() {
     try { setRef((await submitRecovery(f)).ref) } catch (x) { setErr(x instanceof ServiceError ? x.message : 'It could not be sent. Please try again.') } finally { setBusy(false) }
   }
   if (ref) return (
-    <AuthFrame back={() => go('/portal', 'back')} backLabel="Back to sign in" title="Request sent">
+    <AuthFrame back={() => go('/login', 'back')} backLabel="Back to sign in" title="Request sent">
       <div className="mt-3 space-y-3 text-[length:calc(16.5px*var(--fs))] text-navy-900">
         <p className="flex items-start gap-2"><CheckCircle2 className="icon-line w-5 text-success" /> Your recovery request was received.</p>
         <p>Reference number: <strong>{ref}</strong>. Keep it.</p>
         <p className="text-ink-nav">If the details match an account, the {f.accountType === 'resident' ? 'Barangay Secretary' : 'person responsible for staff accounts'} will check your identity and contact you{f.newEmail ? ` at ${f.newEmail}` : ''}. You may be asked for more information or to visit the Barangay Hall. Your password is never sent or shown to anyone: once approved you get a one-time link to set it yourself.</p>
-        <Button onClick={() => go('/portal', 'back')}>Back to sign in</Button>
+        <Button onClick={() => go('/login', 'back')}>Back to sign in</Button>
       </div>
     </AuthFrame>
   )
   return (
-    <AuthFrame back={() => (steps.isFirst ? go('/portal', 'back') : steps.back())} backLabel={steps.isFirst ? 'Back to sign in' : 'Back'} title="Recover your account">
+    <AuthFrame back={() => (steps.isFirst ? go('/login', 'back') : steps.back())} backLabel={steps.isFirst ? 'Back to sign in' : 'Back'} title="Recover your account">
       <StepProgress className="mt-3" labels={['Account', 'Your details', 'What happened', 'Check and send']} index={steps.index} />
       {steps.current === 'account' && (
         <div className="space-y-3">
@@ -128,18 +128,18 @@ export function ResetPasswordPage() {
   }
   const strength = problem && pw.length >= PASSWORD_MIN ? 'Not allowed' : pw.length >= 20 ? 'Strong' : pw.length >= 16 ? 'Good' : pw.length >= PASSWORD_MIN ? 'OK' : 'Too short'
   if (done) return (
-    <AuthFrame back={() => go('/portal', 'back')} backLabel="Back to sign in" title="Password changed">
+    <AuthFrame back={() => go('/login', 'back')} backLabel="Back to sign in" title="Password changed">
       <div className="mt-3 space-y-3 text-[length:calc(16.5px*var(--fs))] text-navy-900">
         <p className="flex items-start gap-2"><CheckCircle2 className="icon-line w-5 text-success" /> Your new password is saved.</p>
         <p className="text-ink-nav">For your safety you were signed out on all devices. Sign in with your new password.</p>
-        <Button size="lg" className="w-full" onClick={() => go('/portal', 'forward')}>Go to sign in</Button>
+        <Button size="lg" className="w-full" onClick={() => go('/login', 'forward')}>Go to sign in</Button>
       </div>
     </AuthFrame>
   )
   return (
-    <AuthFrame back={() => go('/portal', 'back')} backLabel="Back to sign in" title={check?.purpose === 'setup' ? 'Choose your password' : 'Create a new password'}>
+    <AuthFrame back={() => go('/login', 'back')} backLabel="Back to sign in" title={check?.purpose === 'setup' ? 'Choose your password' : 'Create a new password'}>
       {bad ? (
-        <div className="mt-3 space-y-3 text-[length:calc(16.5px*var(--fs))] text-navy-900"><p>{bad}</p><Button variant="secondary" onClick={() => go('/portal', 'back')}>Back to sign in</Button></div>
+        <div className="mt-3 space-y-3 text-[length:calc(16.5px*var(--fs))] text-navy-900"><p>{bad}</p><Button variant="secondary" onClick={() => go('/login', 'back')}>Back to sign in</Button></div>
       ) : !check ? <div className="mt-4 h-24 animate-pulse rounded bg-surface-muted" /> : (
         <div className="mt-3 space-y-4">
           <p className="text-[length:calc(16.5px*var(--fs))] text-navy-900">Hi {check.name}. Choose a new password for your account.</p>

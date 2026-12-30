@@ -29,4 +29,4 @@ export const ABANDONED_UPLOAD_HOURS = 24
 /** Storage warning levels, as a share of the capacity an administrator enters. */
 export const STORAGE_THRESHOLDS = { monitor: 0.7, warning: 0.85, critical: 0.95 }
 
-export const UPLOAD_HINT = 'PDF, JPG or PNG · Maximum 5 MB'
+export const UPLOAD_HINT = 'PDF up to 5 MB, or a JPG or PNG photo of any size. Photos are made smaller automatically.'

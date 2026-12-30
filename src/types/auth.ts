@@ -87,6 +87,9 @@ export interface Role {
 
 export type AccountStatus = 'active' | 'inactive' | 'locked'
 
+/** One officeholder's time on a position's account. */
+export interface OfficeTerm { name: string; from?: string; to?: string; recordedBy?: string; reason?: string }
+
 export interface User {
   id: string
   username: string
@@ -108,6 +111,11 @@ export interface User {
   lastLoginAt?: string
   /** When the account was created (set for accounts created in the system). */
   createdAt?: string
+  /** Archived accounts are kept for the record but hidden from lists and cannot sign in. Never erased. */
+  archivedAt?: string
+  archivedBy?: string
+  /** People who have held this position's account, newest last. The account itself never changes. */
+  terms?: OfficeTerm[]
   /** Personnel contact number, when given at account creation. Residents' numbers stay on their resident record. */
   contactNo?: string
 }

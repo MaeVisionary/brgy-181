@@ -1,10 +1,10 @@
 import { RowList } from '@/components/ui/RowList'
 import { Pagination } from '@/components/ui/Pagination'
-import { Search, Upload } from '@/icons'
+import { Plus, Search, Upload } from '@/icons'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/auth/useAuth'
-import { Button } from '@/components/ui/Button'
+import { Button, ButtonLink } from '@/components/ui/Button'
 import { Select, TextInput } from '@/components/ui/Field'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card } from '@/components/ui/Panel'
@@ -61,11 +61,14 @@ export function ResidentsPage() {
         title="Resident Master List"
         subtitle="Official resident records of Barangay 181."
         actions={
-          can('residents.import') && (
-            <Button variant={importing ? 'secondary' : 'primary'} icon={<Upload className="size-4" />} onClick={() => setImporting((x) => !x)}>
+          <>
+          {can('residents.create') && <ButtonLink to="/residents/new" icon={<Plus className="size-4" />}>Add Resident</ButtonLink>}
+          {can('residents.import') && (
+            <Button variant="secondary" icon={<Upload className="size-4" />} onClick={() => setImporting((x) => !x)}>
               {importing ? 'Hide import' : 'Import Master List'}
             </Button>
-          )
+          )}
+          </>
         }
       />
       {importing && (

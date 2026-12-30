@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '@/auth/useAuth'
-import { ROLE_PERMISSIONS } from '@/config/permissions'
+import { permissionsOf } from '@/config/userRoles'
 import * as notificationService from '@/services/notificationService'
 import type { AppNotification } from '@/types/activity'
-import type { Permission } from '@/types/auth'
 
 /** Shared notification state for the signed-in account. Refetches when the account changes. */
 export function useNotifications(userId: string | undefined) {
@@ -14,7 +13,7 @@ export function useNotifications(userId: string | undefined) {
   const load = useCallback(async () => {
     if (!userId || !user) return
     // Only the first load shows the placeholder; refreshes keep the list (and any open card) in place.
-    const perms = new Set<Permission>([...ROLE_PERMISSIONS[user.roleId], ...(user.extraPermissions ?? [])])
+    const perms = permissionsOf(user)
     setItems(await notificationService.getNotifications(userId, perms))
     setLoading(false)
   }, [userId, user])

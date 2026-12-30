@@ -1,6 +1,6 @@
 import { EXPIRING_SOON_DAYS, idHasExpiry } from '@/config/idTypes'
 import { attachUploads, fileMeta } from './fileStore'
-import { ROLE_PERMISSIONS } from '@/config/permissions'
+import { hasPermission } from '@/config/userRoles'
 import { mockRegistrations, mockResidents } from '@/mocks/residents'
 import type { Permission, User } from '@/types/auth'
 import { audit } from './auditService'
@@ -69,7 +69,7 @@ function persist() {
   }
 }
 
-const can = (u: User, p: Permission) => ROLE_PERMISSIONS[u.roleId]?.includes(p) || !!u.extraPermissions?.includes(p)
+const can = (u: User, p: Permission) => hasPermission(u, p)
 
 /** The ID from the resident's registration, when there is one. */
 function fromRegistration(residentId: string): IdDocument | undefined {

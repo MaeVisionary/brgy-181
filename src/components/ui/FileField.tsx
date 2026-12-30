@@ -24,6 +24,7 @@ export function FileField({ label, category, ownerResidentId, value, onChange, h
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [before, setBefore] = useState(0)
   const [preview, setPreview] = useState<string | null>(null)
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
 
@@ -36,6 +37,7 @@ export function FileField({ label, category, ownerResidentId, value, onChange, h
       const meta = await saveUpload(prepared.file, { category, ownerResidentId }, user!)
       if (value && value.id !== meta.id) await discardUpload(value.id, user!)
       setPreview(prepared.kind === 'pdf' ? null : URL.createObjectURL(prepared.file))
+      setBefore(f.size)
       onChange(meta)
     } catch (e) {
       setErr(e instanceof ServiceError ? e.message : 'The file could not be added.')
@@ -57,7 +59,7 @@ export function FileField({ label, category, ownerResidentId, value, onChange, h
           {preview ? <img src={preview} alt="" className="size-11 shrink-0 rounded object-cover" /> : <span className="grid size-11 shrink-0 place-items-center rounded bg-surface-muted text-ink-nav"><FileText className="size-5" /></span>}
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[length:calc(15px*var(--fs))] text-navy-900">{value.originalName}</span>
-            <span className="block text-[length:calc(13.5px*var(--fs))] text-ink-muted">{formatBytes(value.size)}</span>
+            <span className="block text-[length:calc(13.5px*var(--fs))] text-ink-muted">{formatBytes(value.size)}{before > value.size * 1.05 ? ` (made smaller from ${formatBytes(before)})` : ''}</span>
           </span>
           <button type="button" onClick={remove} aria-label={`Remove ${value.originalName}`} className="grid size-11 shrink-0 place-items-center rounded-full text-ink-nav hover:bg-surface-muted"><X className="size-4" /></button>
         </div>

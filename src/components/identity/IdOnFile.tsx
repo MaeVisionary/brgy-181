@@ -77,7 +77,7 @@ export function IdUploadForm({ name, onSubmit, onCancel, submitLabel = 'Submit I
     try {
       setBusy('Reading your ID…')
       // Text reading only checks the details match; staff still verify the ID itself. PDFs are not read.
-      const text = file!.mimeType.startsWith('image/') ? await openFile(file!.id, user!).then((u) => readIdText(u, 25_000)).catch(() => '') : ''
+      const text = file!.mimeType.startsWith('image/') ? await openFile(file!.id, user!).then((u) => readIdText(u, undefined, 25_000)).catch(() => '') : ''
       const ocr = checkIdText(text, { ...name, idNumber, expiry: base.expiresAt })
       setBusy('Saving…')
       await onSubmit({ ...base, fileId: file!.id, ocr: { name: ocr.found.firstName && ocr.found.lastName, idNumber: ocr.found.idNumber, expiry: ocr.found.expiry } })

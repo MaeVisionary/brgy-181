@@ -1,4 +1,4 @@
-import { ROLE_PERMISSIONS } from '@/config/permissions'
+import { hasAnyRole, hasPermission } from '@/config/userRoles'
 import { mockUsers } from '@/mocks/users'
 import type { Permission, RoleId, User } from '@/types/auth'
 import { audit } from './auditService'
@@ -158,7 +158,7 @@ export function schedulingRules(): SchedulingRules {
   }
 }
 
-export const can = (u: User, p: Permission) => !!ROLE_PERMISSIONS[u.roleId]?.includes(p) || !!u.extraPermissions?.includes(p)
+export const can = (u: User, p: Permission) => hasPermission(u, p)
 
 export const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
 export const fromMin = (n: number) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`
@@ -282,7 +282,7 @@ export function workload(staffId: string, date: string) {
 /** Staff who handle a service: by role from the service rule (configurable), else by permission. */
 export function staffForService(service: string, fallback?: Permission): User[] {
   const rule = serviceRule(service)
-  const byRole = rule ? mockUsers.filter((u) => u.status === 'active' && rule.roles.includes(u.roleId)) : []
+  const byRole = rule ? mockUsers.filter((u) => u.status === 'active' && hasAnyRole(u, rule.roles)) : []
   return byRole.length || !fallback ? byRole : eligibleStaff(fallback)
 }
 

@@ -273,7 +273,7 @@ export const mockRegistrations: ResidentRegistration[] = [
     applicant: { firstName: 'Andrea', lastName: 'Tan', birthDate: '2004-04-04', address: '2776 Apog St.' },
     matchedResidentId: SAMPLE_IDS.andreaTan,
     verification: { ocr: 'passed', masterListMatch: 'passed', faceMatch: 'passed', liveness: 'passed' },
-    status: 'auto_approved', privacyNoticeVersion: 'v1.0-draft',
+    status: 'approved', decidedBy: 'usr-sec', decidedAt: isoDaysAgo(3, 14), privacyNoticeVersion: 'v1.0-draft',
   },
 ]
 

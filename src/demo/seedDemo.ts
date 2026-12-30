@@ -1,5 +1,6 @@
 import { APP_CONFIG } from '@/config/app'
-import { GRANTABLE_STAFF_PERMISSIONS, ROLE_PERMISSIONS } from '@/config/permissions'
+import { GRANTABLE_STAFF_PERMISSIONS } from '@/config/permissions'
+import { hasPermission, permissionsOf } from '@/config/userRoles'
 import { SAMPLE_IDS, residentById } from '@/mocks/residents'
 import { mockUsers } from '@/mocks/users'
 import { audit, pauseAuditSaving } from '@/services/auditService'
@@ -15,7 +16,7 @@ import { manilaToday, nextDate } from '@/services/schedulingService'
 import { isWorkingDay } from '@/services/serviceStandardService'
 import { demoAccessRequest, rejectAccessRequest } from '@/services/userService'
 import { recordRecoveryFinding, scheduleRecoveryVisit, submitRecovery } from '@/services/accountRecoveryService'
-import type { Permission, User } from '@/types/auth'
+import type { User } from '@/types/auth'
 
 /**
  * DEMO DATA. Synthetic, connected records that fill the screens every role
@@ -85,7 +86,7 @@ async function takeLock(): Promise<boolean> {
   return false
 }
 
-const actor = (u: User) => ({ user: u, permissions: new Set<Permission>([...(ROLE_PERMISSIONS[u.roleId] ?? []), ...(u.extraPermissions ?? [])]) })
+const actor = (u: User) => ({ user: u, permissions: permissionsOf(u) })
 const u = (id: string) => mockUsers.find((x) => x.id === id)!
 /** Working day `n` office days from today (0 = today when the hall is open). */
 function workday(n: number) {
@@ -257,7 +258,7 @@ async function run() {
 
     // 8. Access changes need two people: one waiting for the Punong Barangay, one already decided.
     await step('access', async () => {
-      const pick = (x: User) => GRANTABLE_STAFF_PERMISSIONS.filter((p) => !(ROLE_PERMISSIONS[x.roleId] as readonly string[]).includes(p) && !x.extraPermissions?.includes(p))
+      const pick = (x: User) => GRANTABLE_STAFF_PERMISSIONS.filter((p) => !hasPermission(x, p))
       const p1 = pick(cust)[0]
       if (p1) reg.accessRequests.push(demoAccessRequest(cust.id, [p1], 'Needs this to prepare the monthly equipment report while the Secretary is on leave. (demo)', admin).id)
       // Request ids come from the clock: wait a moment so the two requests never share one.

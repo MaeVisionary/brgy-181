@@ -6,7 +6,10 @@ import { focusFirstInvalid } from '@/lib/validation'
 import { cn } from '@/lib/cn'
 import { useAuth } from '@/auth/useAuth'
 import { Button, ButtonLink } from '@/components/ui/Button'
-import { FieldLabel, TextInput } from '@/components/ui/Field'
+import { ListSearch, matchesSearch } from '@/components/ui/ListSearch'
+import { useStickyState } from '@/hooks/useStickyState'
+import { useUrlFilter } from '@/hooks/useUrlFilter'
+import { FieldLabel, Select, TextInput } from '@/components/ui/Field'
 import { Pagination, usePaged } from '@/components/ui/Pagination'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card, Panel } from '@/components/ui/Panel'
@@ -19,13 +22,33 @@ import { ServiceError } from '@/services/mockApi'
 import type { Equipment, EquipmentCategory } from '@/types/equipment'
 import { ActionStack } from '@/components/ui/ActionStack'
 
+const STATUSES: Record<string, { label: string; is: (e: Equipment) => boolean }> = {
+  available: { label: 'Available', is: (e) => equipmentStatus(e).available > 0 },
+  none: { label: 'None available', is: (e) => equipmentStatus(e).available <= 0 },
+  borrowed: { label: 'Borrowed', is: (e) => equipmentStatus(e).borrowed > 0 },
+  overdue: { label: 'Overdue', is: (e) => equipmentStatus(e).overdue > 0 },
+  damaged: { label: 'Damaged', is: (e) => e.damagedQty > 0 },
+  missing: { label: 'Missing', is: (e) => e.missingQty > 0 },
+  maintenance: { label: 'Under maintenance', is: (e) => equipmentStatus(e).maintenance > 0 },
+}
+const SORTS: Record<string, { label: string; by: (a: Equipment, b: Equipment) => number }> = {
+  name: { label: 'Name A–Z', by: (a, b) => a.name.localeCompare(b.name) },
+  ref: { label: 'Reference no.', by: (a, b) => a.refNo.localeCompare(b.refNo) },
+  available: { label: 'Fewest available', by: (a, b) => equipmentStatus(a).available - equipmentStatus(b).available },
+  total: { label: 'Highest total', by: (a, b) => b.totalQty - a.totalQty },
+}
+
 /** Property and equipment records. */
 export function InventoryPage() {
   const { can } = useAuth()
   const actor = useDocActor()!
   const [tick, setTick] = useState(0)
   const items = useAsync(listEquipment, [tick]).data
-  const paged = usePaged(items ?? [])
+  const [q, setQ] = useStickyState('q', '')
+  const [status, setStatus] = useUrlFilter<string>('status', '', ['', ...Object.keys(STATUSES)])
+  const [sort, setSort] = useUrlFilter<string>('sort', 'name', Object.keys(SORTS))
+  const rows = (items ?? []).filter((e) => matchesSearch(q, [e.refNo, e.name, e.category, e.location]) && (!status || STATUSES[status].is(e))).sort(SORTS[sort].by)
+  const paged = usePaged(rows)
   const [adding, setAdding] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
@@ -43,11 +66,18 @@ export function InventoryPage() {
       />
       {adding && <AddForm categories={categories} onDone={() => { setAdding(false); setTick((t) => t + 1) }} actor={actor} />}
       <Card className="overflow-hidden">
+        <div className="grid grid-cols-1 gap-3 border-b border-line-soft p-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
+          <ListSearch className="sm:col-span-2 lg:col-span-1" label="Search equipment or reference no." value={q} onChange={(v) => { setQ(v); paged.setPage(0) }} />
+          <Select aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All statuses</option>{Object.entries(STATUSES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</Select>
+          <Select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value)}>{Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</Select>
+        </div>
+        {items && rows.length === 0 && <p className="px-5 py-8 text-center text-[length:calc(16px*var(--fs))] text-ink-nav">No equipment matches.</p>}
         {/* Desktop and tablet */}
         <table className="hidden w-full text-[length:calc(15px*var(--fs))] md:table">
           <thead>
             <tr className="border-b border-line text-left text-[length:calc(13px*var(--fs))] font-semibold text-ink-nav">
-              <th className="px-5 py-2.5">Equipment</th>
+              <th className="px-5 py-2.5">Ref. no.</th>
+              <th className="px-3 py-2.5">Equipment</th>
               <th className="px-3 py-2.5 text-right">Total</th>
               <th className="px-3 py-2.5 text-right">Available</th>
               <th className="px-3 py-2.5 text-right">Borrowed</th>
@@ -60,7 +90,8 @@ export function InventoryPage() {
               const st = equipmentStatus(e)
               return (
                 <tr key={e.id} onClick={() => setOpenId(e.id)} className="cursor-pointer border-t border-line-soft first:border-t-0 hover:bg-sky-50/60">
-                  <td className="px-5 py-3">
+                  <td className="px-5 py-3 font-semibold whitespace-nowrap text-navy-900">{e.refNo}</td>
+                  <td className="px-3 py-3">
                     <button type="button" onClick={() => setOpenId(e.id)} className="inline-flex min-h-11 items-center text-left font-semibold text-navy-900 hover:underline">{e.name}</button>
                     {e.location && <span className="block text-[length:calc(13.5px*var(--fs))] text-ink-muted">{e.location}</span>}
                   </td>
@@ -85,7 +116,7 @@ export function InventoryPage() {
                 <button type="button" onClick={() => setOpenId(e.id)} className="flex min-h-[60px] w-full items-center gap-3 px-4 py-3 text-left active:bg-surface-muted">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold text-navy-900">{e.name}</span>
-                    <span className="block text-[length:calc(14px*var(--fs))] text-ink-muted">{e.totalQty} total · {st.available} available</span>
+                    <span className="block text-[length:calc(14px*var(--fs))] text-ink-muted">{e.refNo} · {st.available} of {e.totalQty} available</span>
                   </span>
                   {flag && <span aria-label="Needs attention" className="size-2 shrink-0 rounded-full bg-danger" />}
                   <ChevronRight className="size-4 shrink-0 text-ink-subtle" />

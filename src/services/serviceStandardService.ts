@@ -1,6 +1,6 @@
 import { CLASSIFICATION_MAX, DEFAULT_STANDARDS, OFFICE_CLOSE_HOUR, type ServiceStandard } from '@/config/serviceStandards'
 import { hallClosedOn, holidayList } from './calendarData'
-import { ROLE_PERMISSIONS } from '@/config/permissions'
+import { hasPermission } from '@/config/userRoles'
 import type { User } from '@/types/auth'
 import type { DocumentRequest, DocumentTypeId } from '@/types/document'
 import { audit } from './auditService'
@@ -86,7 +86,7 @@ export function estimateFor(req: DocumentRequest): Estimate | null {
   return { ...a, expectedBy, extended: req.extension ? { reason: req.extension.reason, newDate: req.extension.newDate } : undefined }
 }
 
-const can = (u: User, p: string) => (ROLE_PERMISSIONS[u.roleId] as readonly string[] | undefined)?.includes(p) || !!u.extraPermissions?.includes(p as never)
+const can = (u: User, p: string) => hasPermission(u, p)
 
 /** Administrator: change a service's standard (audited). */
 export function updateStandard(id: DocumentTypeId, patch: Partial<ServiceStandard>, by: User): Promise<ServiceStandard> {

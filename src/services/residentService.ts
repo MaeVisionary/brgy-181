@@ -1,6 +1,6 @@
 import { AREAS, mockChangeRequests, mockHouseholds, mockRegistrations, mockResidents } from '@/mocks/residents'
 import { once } from '@/lib/idempotency'
-import { MSG, isMobile } from '@/lib/validation'
+import { MSG, errorSummary, hasErrors, isMobile, normalizeMobile, yearProblem, type Errors } from '@/lib/validation'
 import type { User } from '@/types/auth'
 import type { Family, Household, Relationship, Resident, ResidentChangeRequest } from '@/types/resident'
 import { familyNumber, householdNumber, nextNumber, residentNumber } from '@/lib/ids'
@@ -9,7 +9,7 @@ import { appointmentForRequest } from './appointmentService'
 import { audit } from './auditService'
 import { mockNotifications } from '@/mocks/notifications'
 import { mockUsers } from '@/mocks/users'
-import { ROLE_PERMISSIONS } from '@/config/permissions'
+import { hasPermission } from '@/config/userRoles'
 
 /** Resident records (SAMPLE DATA, in memory). The backend must enforce access again. */
 
@@ -170,7 +170,7 @@ export function decideChangeRequest(id: string, decision: 'approved' | 'rejected
   return mockRequest(() => {
     const cr = mockChangeRequests.find((c) => c.id === id)
     if (!cr) throw new ServiceError('not_found', 'Change request not found.')
-    if (!(ROLE_PERMISSIONS[by.roleId]?.includes('residents.approve') || by.extraPermissions?.includes('residents.approve'))) throw new ServiceError('forbidden', 'You cannot approve corrections.')
+    if (!hasPermission(by, 'residents.approve')) throw new ServiceError('forbidden', 'You cannot approve corrections.')
     if (cr.status !== 'pending') throw new ServiceError('decided', 'This request was already decided.')
     if (decision === 'rejected' && !note.trim()) throw new ServiceError('note', 'Add the reason for rejecting.')
     // A visit that is still open or failed blocks approval (rejecting stays possible).
@@ -484,6 +484,69 @@ export function addResident(rec: ImportRecord, extra: NewResidentExtras = {}): R
   return resident
 }
 
+// ── One record typed in by the Secretary ─────────────────────────────
+export interface NewResidentInput {
+  lastName: string; firstName: string; middleName: string; suffix: string
+  sex: '' | Resident['sex']; birthDate: string; civilStatus: '' | Resident['civilStatus']
+  houseNo: string; street: string; contactNo: string; voter: '' | 'yes' | 'no'; residentSince: string
+  pwd: boolean; soloParent: boolean; fourPs: boolean; oscaId: string
+}
+export const householdAt = (houseNo: string, street: string) => mockHouseholds.find((h) => norm(h.houseNo) === norm(houseNo) && norm(h.street) === norm(street))
+
+export function newResidentErrors(i: NewResidentInput): Errors<keyof NewResidentInput> {
+  const e: Errors<keyof NewResidentInput> = {}
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
+  const name = /^[\p{L}][\p{L} .'-]*$/u
+  for (const [k, what] of [['lastName', 'the last name'], ['firstName', 'the first name']] as const) if (!i[k].trim()) e[k] = MSG.required(what); else if (!name.test(i[k].trim())) e[k] = 'Use letters only.'
+  if (i.middleName.trim() && !name.test(i.middleName.trim())) e.middleName = 'Use letters only.'
+  if (!i.birthDate) e.birthDate = MSG.date
+  else if (i.birthDate > today) e.birthDate = 'Birthdate cannot be in the future.'
+  else if (i.birthDate < '1900-01-01') e.birthDate = 'Check the year.'
+  if (!i.sex) e.sex = MSG.choose('the sex')
+  if (!i.civilStatus) e.civilStatus = MSG.choose('the civil status')
+  if (!i.houseNo.trim()) e.houseNo = MSG.required('the house number')
+  if (!(AREAS as readonly string[]).includes(i.street)) e.street = MSG.choose('the street')
+  if (!i.voter) e.voter = MSG.yesNo
+  else if (i.voter === 'yes' && i.birthDate && !isAdult(i.birthDate)) e.voter = 'Voters must be 18 or older.'
+  if (i.contactNo.trim() && !isMobile(i.contactNo)) e.contactNo = MSG.mobile
+  if (i.residentSince.trim()) { const y = yearProblem(i.residentSince, i.birthDate ? Number(i.birthDate.slice(0, 4)) : 1900, Number(today.slice(0, 4))); if (y) e.residentSince = y }
+  return e
+}
+
+/** Records added by hand are kept on this device (the imported list and samples are not). */
+const ADDED_KEY = 'bmis.addedResidents'
+interface Added { resident: Resident; household?: Household }
+const readAdded = (): Added[] => { try { return JSON.parse(localStorage.getItem(ADDED_KEY) ?? '[]') as Added[] } catch { return [] } }
+
+export function createResident(i: NewResidentInput, differentPerson: boolean, by: User): Promise<Resident> {
+  return mockRequest(() => {
+    if (!hasPermission(by, 'residents.create')) throw new ServiceError('forbidden', 'You cannot add resident records.')
+    const errs = newResidentErrors(i)
+    if (hasErrors(errs)) throw new ServiceError('fields', errorSummary(errs))
+    const contactNo = i.contactNo.trim() ? normalizeMobile(i.contactNo) : undefined
+    if (!differentPerson && possibleDuplicates({ ...i, contactNo }).length) throw new ServiceError('duplicate', 'This person may already be on the list. Check the possible duplicate first.')
+    const isNew = !householdAt(i.houseNo, i.street)
+    const r = addResident(
+      { lastName: i.lastName.trim(), firstName: i.firstName.trim(), middleName: i.middleName.trim() || undefined, suffix: i.suffix.trim() || undefined, birthDate: i.birthDate, sex: i.sex as Resident['sex'], civilStatus: i.civilStatus as Resident['civilStatus'], houseNo: i.houseNo.trim(), street: i.street, contactNo, voter: i.voter === 'yes' },
+      { id: `res-man-${Date.now().toString(36)}`, residentSince: i.residentSince.trim(), oscaId: i.oscaId.trim(), sectors: { pwd: i.pwd, soloParent: i.soloParent, fourPs: i.fourPs } },
+    )
+    try { localStorage.setItem(ADDED_KEY, JSON.stringify([...readAdded(), { resident: r, household: isNew ? mockHouseholds.find((h) => h.id === r.householdId) : undefined }])) } catch { throw new ServiceError('storage', 'This device has no space left to keep the record.') }
+    audit(by, `Resident record added: ${r.residentNo}`, 'Residents', r.residentNo)
+    return r
+  })
+}
+
+/** Restores the records added by hand on this device (runs once on load). */
+;(function restoreAdded() {
+  for (const { resident, household } of readAdded()) {
+    if (mockResidents.some((r) => r.id === resident.id)) continue
+    if (household && !mockHouseholds.some((h) => h.id === household.id)) mockHouseholds.push(household)
+    const fam = mockHouseholds.find((h) => h.id === resident.householdId)?.families.find((x) => x.id === resident.familyId)
+    if (fam && !fam.memberIds.includes(resident.id)) fam.memberIds.push(resident.id)
+    mockResidents.push(resident)
+  }
+})()
+
 /** Adds reviewed records (in memory only). Each new address becomes a household with one family. */
 export function importResidents(records: ImportRecord[], by: User): Promise<number> {
   return mockRequest(() => {
@@ -496,7 +559,7 @@ export function importResidents(records: ImportRecord[], by: User): Promise<numb
 // ── Identifiers and household records ────────────────────────────────
 const allFamilyNos = () => mockHouseholds.flatMap((h) => h.families.map((f) => f.familyNo))
 const isAdult = (birthDate: string) => { const b = new Date(birthDate + 'T00:00:00+08:00'); const t = new Date(); t.setFullYear(t.getFullYear() - 18); return b <= t }
-const canEdit = (u: User) => !!ROLE_PERMISSIONS[u.roleId]?.includes('residents.update') || !!u.extraPermissions?.includes('residents.update')
+const canEdit = (u: User) => hasPermission(u, 'residents.update')
 
 /**
  * Possible duplicates before a new resident is added. Shown to Barangay

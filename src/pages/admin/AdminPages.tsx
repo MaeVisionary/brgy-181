@@ -1,49 +1,49 @@
 import { StepUpDialog } from '@/components/ui/StepUpDialog'
 import { ServiceStandardsPanel } from './ServiceStandardsPanel'
+import { BackupPanel } from './BackupPanel'
+import { CustomRolesPanel } from './CustomRoles'
+import { HelpTip } from '@/components/ui/HelpTip'
+import { customRoles, isCustomRole, permissionsOfRole, roleName, type RoleKey } from '@/config/userRoles'
 import { StoragePanel } from './StoragePanel'
 import { DemoDataPanel } from './DemoDataPanel'
 import { SchedulingRulesPanel } from './SchedulingRulesPanel'
 import { BorrowingPolicyPanel } from './BorrowingPolicyPanel'
-import { BarChart3, Boxes, Check, FileText, Gavel, Info, KeyRound, Users } from '@/icons'
+import { BarChart3, Boxes, Check, FileText, Gavel, Info, Users } from '@/icons'
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/useAuth'
 import { Button } from '@/components/ui/Button'
 import { Select, TextInput } from '@/components/ui/Field'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { Card } from '@/components/ui/Panel'
+import { Card, Panel } from '@/components/ui/Panel'
 import { Pagination, usePaged } from '@/components/ui/Pagination'
 import { StatusLabel } from '@/components/ui/StatusLabel'
 import { APP_CONFIG } from '@/config/app'
 import { BORROWING, KP, OFFICIALS } from '@/config/barangay'
-import { EDITABLE_ROLES, GRANTABLE_ROLES, GRANTABLE_STAFF_PERMISSIONS, PERMISSION_GROUPS, PERMISSION_LABELS, ROLES, ROLE_PERMISSIONS } from '@/config/permissions'
+import { EDITABLE_ROLES, GRANTABLE_ROLES, GRANTABLE_STAFF_PERMISSIONS, PERMISSION_GROUPS, PERMISSION_LABELS, ROLES } from '@/config/permissions'
 import { formatDateTime } from '@/lib/format'
-import { mockUsers } from '@/mocks/users'
+import { nameAt } from '@/mocks/users'
 import { listAudit } from '@/services/auditService'
-import { useHealth, type HealthReport } from '@/services/healthService'
-import { ASSIGNABLE_ROLES, setDisplayName, setExtraPermissions, setRole, setRolePermissions, type RoleChange, setStatus } from '@/services/userService'
+import { HEALTH_HELP, useHealth, type HealthReport } from '@/services/healthService'
+import { ASSIGNABLE_ROLES, setDisplayName, setExtraPermissions, setRole, setRolePermissions, type RoleChange } from '@/services/userService'
 import { Toggle } from '@/components/ui/Toggle'
 import type { Permission, RoleId, User } from '@/types/auth'
 import { cn } from '@/lib/cn'
-import { ActionStack } from '@/components/ui/ActionStack'
 
-/** Edit panel for one account (name, role request, extra permissions). Status and password reset can also live in the row's menu. */
-export function ManageUser({ u, me, run, onReset, onSaved, hideQuickActions }: { u: User; me: User; run: (fn: () => Promise<unknown>) => Promise<void>; onReset: () => void; onSaved: (message: string) => void; hideQuickActions?: boolean }) {
+/** Name, position and extra permissions of one account (on the account's own page). */
+export function ManageUser({ u, me, run, onSaved }: { u: User; me: User; run: (fn: () => Promise<unknown>) => Promise<void>; onSaved: (message: string) => void }) {
   const [name, setName] = useState(u.fullName)
   const [role, setRoleValue] = useState<RoleId>(u.roleId)
   const [perms, setPerms] = useState<Set<Permission>>(new Set(u.extraPermissions ?? []))
   const [review, setReview] = useState<null | 'perms' | 'role'>(null)
-  const renamable = ['property_custodian', 'system_admin'].includes(u.roleId)
+  const renamable = u.roleId === 'system_admin'
   const before = new Set(u.extraPermissions ?? [])
   const nextPerms = [...perms].filter((p) => GRANTABLE_STAFF_PERMISSIONS.includes(p)).sort()
   const changed = nextPerms.join() !== [...before].sort().join()
   const self = u.id === me.id
+  if (!renamable && !GRANTABLE_ROLES.includes(u.roleId)) return null
   return (
-    <div className="mt-3 space-y-4 rounded-[var(--radius-control)] bg-surface-muted p-4">
+    <Panel className="mt-4" title={renamable ? 'Name' : 'Permissions'} bodyClassName="space-y-4 px-5 py-4">
       <div className="space-y-3">
-        {!hideQuickActions && <ActionStack>
-          <Button size="sm" variant={u.status === 'active' ? 'danger' : 'primary'} disabled={u.id === me.id} onClick={() => run(() => setStatus(u.id, u.status === 'active' ? 'inactive' : 'active', me))}>{u.status === 'active' ? 'Deactivate' : 'Activate'}</Button>
-          <Button size="sm" variant="secondary" icon={<KeyRound className="size-3.5" />} onClick={onReset}>Send reset link</Button>
-        </ActionStack>}
         {renamable ? (
           <label className="block max-w-md">
             <span className="mb-1 block text-[length:calc(14px*var(--fs))] font-semibold text-navy-900">Display name</span>
@@ -107,7 +107,7 @@ export function ManageUser({ u, me, run, onReset, onSaved, hideQuickActions }: {
           <p className="text-[length:calc(15.5px*var(--fs))] text-navy-900">{u.fullName}: <strong>{ROLES[u.roleId].name}</strong> → <strong>{ROLES[role].name}</strong></p>
         </StepUpDialog>
       )}
-    </div>
+    </Panel>
   )
 }
 
@@ -134,7 +134,7 @@ export function RolesPage() {
   const { user } = useAuth()
   const [, setTick] = useState(0)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const [phoneRole, setPhoneRole] = useState<RoleId>(EDITABLE_ROLES[0])
+  const [phoneRole, setPhoneRole] = useState<RoleKey>(EDITABLE_ROLES[0])
   useEffect(() => {
     const on = () => setTick((t) => t + 1)
     window.addEventListener('bmis:roles-changed', on)
@@ -143,19 +143,20 @@ export function RolesPage() {
   // Changes are staged here, reviewed, then applied together with a reason and password.
   const [staged, setStaged] = useState<Record<string, boolean>>({})
   const [reviewing, setReviewing] = useState(false)
-  const keyOf = (r: RoleId, p: Permission) => `${r}|${p}`
-  const isOn = (r: RoleId, p: Permission) => staged[keyOf(r, p)] ?? ROLE_PERMISSIONS[r].includes(p)
-  const toggle = async (r: RoleId, p: Permission, next: boolean) => {
+  const columns: RoleKey[] = [...EDITABLE_ROLES, ...customRoles().map((r) => r.id)]
+  const keyOf = (r: RoleKey, p: Permission) => `${r}|${p}`
+  const isOn = (r: RoleKey, p: Permission) => staged[keyOf(r, p)] ?? permissionsOfRole(r).includes(p)
+  const toggle = async (r: RoleKey, p: Permission, next: boolean) => {
     setMsg(null)
     setStaged((s) => {
       const k = keyOf(r, p)
       const n = { ...s }
-      if (next === ROLE_PERMISSIONS[r].includes(p)) delete n[k]
+      if (next === permissionsOfRole(r).includes(p)) delete n[k]
       else n[k] = next
       return n
     })
   }
-  const changes: RoleChange[] = Object.entries(staged).map(([k, on]) => { const [roleId, permission] = k.split('|'); return { roleId: roleId as RoleId, permission: permission as Permission, on } }).sort((a, b) => (a.roleId + a.permission).localeCompare(b.roleId + b.permission))
+  const changes: RoleChange[] = Object.entries(staged).map(([k, on]) => { const [roleId, permission] = k.split('|'); return { roleId: roleId as RoleKey, permission: permission as Permission, on } }).sort((a, b) => (a.roleId + a.permission).localeCompare(b.roleId + b.permission))
   const icons: Record<string, React.ReactNode> = {
     residents: <Users className="size-[18px]" />,
     documents: <FileText className="size-[18px]" />,
@@ -183,15 +184,15 @@ export function RolesPage() {
           onCancel={() => setReviewing(false)}
           onApply={async (reason, challengeId) => { const r = await setRolePermissions(changes, reason, challengeId, user!); setStaged({}); setReviewing(false); setMsg({ ok: true, text: `Sent for approval (${r.ref}). Nothing changes until a second person approves.` }) }}
         >
-          <ChangeTable rows={changes.map((c) => [`${ROLES[c.roleId].name}: ${PERMISSION_LABELS[c.permission]}`, !c.on, c.on])} />
+          <ChangeTable rows={changes.map((c) => [`${roleName(c.roleId)}: ${PERMISSION_LABELS[c.permission]}`, !c.on, c.on])} />
         </StepUpDialog>
       )}
       {msg && <p role="status" className={cn('mb-3 rounded-[var(--radius-control)] px-4 py-2.5 text-[length:calc(14.5px*var(--fs))]', msg.ok ? 'bg-success-tint text-navy-900' : 'bg-danger-tint text-danger-ink')}>{msg.text}</p>}
       <Card className="md:hidden">
         <label className="block border-b border-line-soft px-4 py-3">
           <span className="sr-only">Role</span>
-          <select value={phoneRole} onChange={(e) => setPhoneRole(e.target.value as RoleId)} className="h-11 w-full rounded-[var(--radius-control)] border border-line bg-surface px-3 text-[length:calc(15.5px*var(--fs))] font-semibold text-navy-900">
-            {EDITABLE_ROLES.map((r) => <option key={r} value={r}>{ROLES[r].name}</option>)}
+          <select value={phoneRole} onChange={(e) => setPhoneRole(e.target.value as RoleKey)} className="h-11 w-full rounded-[var(--radius-control)] border border-line bg-surface px-3 text-[length:calc(15.5px*var(--fs))] font-semibold text-navy-900">
+            {columns.map((r) => <option key={r} value={r}>{roleName(r)}</option>)}
           </select>
         </label>
         {PERMISSION_GROUPS.map((g) => (
@@ -201,7 +202,7 @@ export function RolesPage() {
               {g.permissions.map((p) => (
                 <li key={p} className="flex min-h-[52px] items-center justify-between gap-3 px-4 py-2">
                   <span className="text-[length:calc(15px*var(--fs))] text-navy-900">{PERMISSION_LABELS[p]}</span>
-                  <Toggle size="sm" checked={isOn(phoneRole, p)} onChange={(next) => void toggle(phoneRole, p, next)} label={`${ROLES[phoneRole].name}: ${PERMISSION_LABELS[p]}`} />
+                  <Toggle size="sm" checked={isOn(phoneRole, p)} onChange={(next) => void toggle(phoneRole, p, next)} label={`${roleName(phoneRole)}: ${PERMISSION_LABELS[p]}`} />
                 </li>
               ))}
             </ul>
@@ -213,22 +214,22 @@ export function RolesPage() {
           <thead>
             <tr className="border-b border-line text-left">
               <th className="px-5 py-3 text-[length:calc(14px*var(--fs))] font-semibold text-ink-nav">Actions</th>
-              {EDITABLE_ROLES.map((r) => <th key={r} className="w-[118px] px-2 py-3 text-center text-[length:calc(14px*var(--fs))] font-semibold text-navy-900">{ROLES[r].name.replace('Barangay ', '')}</th>)}
+              {columns.map((r) => <th key={r} className="w-[118px] px-2 py-3 text-center text-[length:calc(14px*var(--fs))] font-semibold break-words text-navy-900">{isCustomRole(r) ? roleName(r) : roleName(r).replace('Barangay ', '')}</th>)}
             </tr>
           </thead>
           {PERMISSION_GROUPS.map((g) => (
             <tbody key={g.id}>
               <tr className="bg-surface-muted">
-                <th colSpan={EDITABLE_ROLES.length + 1} className="px-5 py-2.5 text-left">
+                <th colSpan={columns.length + 1} className="px-5 py-2.5 text-left">
                   <span className="flex items-center gap-2.5 text-[length:calc(15px*var(--fs))] font-bold text-navy-900">{icons[g.id]}{g.name}</span>
                 </th>
               </tr>
               {g.permissions.map((p) => (
                 <tr key={p} className="border-t border-line-soft">
                   <td className="px-5 py-3 text-navy-900">{PERMISSION_LABELS[p]}</td>
-                  {EDITABLE_ROLES.map((r) => (
+                  {columns.map((r) => (
                     <td key={r} className="px-2 py-3 text-center">
-                      <Toggle size="sm" checked={isOn(r, p)} onChange={(next) => void toggle(r, p, next)} label={`${ROLES[r].name}: ${PERMISSION_LABELS[p]}`} />
+                      <Toggle size="sm" checked={isOn(r, p)} onChange={(next) => void toggle(r, p, next)} label={`${roleName(r)}: ${PERMISSION_LABELS[p]}`} />
                     </td>
                   ))}
                 </tr>
@@ -237,6 +238,7 @@ export function RolesPage() {
           ))}
         </table>
       </Card>
+      <CustomRolesPanel onMessage={setMsg} />
     </>
   )
 }
@@ -245,7 +247,8 @@ export function RolesPage() {
 export function ActivityPage() {
   const entries = listAudit()
   const paged = usePaged(entries)
-  const who = (id: string) => mockUsers.find((u) => u.id === id)?.fullName ?? id
+  // The name of whoever held the account at that time, so a change of officeholder does not rewrite history.
+  const who = (id: string, at: string) => nameAt(id, at) ?? id
   return (
     <>
       <PageHeader title="Activity Log" />
@@ -260,7 +263,7 @@ export function ActivityPage() {
                 {paged.slice.map((e) => (
                   <tr key={e.id} className="border-t border-line-soft">
                     <td className="px-4 py-2.5 whitespace-nowrap text-ink-muted">{formatDateTime(e.timestamp)}</td>
-                    <td className="px-4 py-2.5 text-navy-900">{who(e.userId)}</td>
+                    <td className="px-4 py-2.5 text-navy-900">{who(e.userId, e.timestamp)}</td>
                     <td className="px-4 py-2.5">{ROLES[e.roleAtTime]?.name}</td>
                     <td className="px-4 py-2.5 text-navy-900">{e.action}</td>
                     <td className="px-4 py-2.5">{e.module}</td>
@@ -277,7 +280,7 @@ export function ActivityPage() {
                     <p className="text-[length:calc(15.5px*var(--fs))] font-semibold text-navy-900">{e.action}</p>
                     <StatusLabel status={e.outcome === 'success' ? 'Success' : 'Failed'} tone={e.outcome === 'success' ? 'success' : 'danger'} />
                   </div>
-                  <p className="text-[length:calc(14.5px*var(--fs))] text-ink-nav">{who(e.userId)} · {ROLES[e.roleAtTime]?.name}</p>
+                  <p className="text-[length:calc(14.5px*var(--fs))] text-ink-nav">{who(e.userId, e.timestamp)} · {ROLES[e.roleAtTime]?.name}</p>
                   <p className="text-[length:calc(14px*var(--fs))] text-ink-muted">{e.module}{e.recordRef ? ` · ${e.recordRef}` : ''} · {formatDateTime(e.timestamp)}</p>
                 </li>
               ))}
@@ -368,7 +371,7 @@ export function HealthList({ report }: { report: HealthReport | null }) {
     <dl className="divide-y divide-line-soft">
       {report.items.map((it) => (
         <div key={it.key} className="flex flex-col gap-1 py-2.5 text-[length:calc(15px*var(--fs))] first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-          <dt className="font-semibold text-navy-900">{it.label}</dt>
+          <dt className="flex items-center gap-0.5 font-semibold text-navy-900">{it.label}<HelpTip term={it.label} text={HEALTH_HELP[it.key]} /></dt>
           <dd className={cn('flex items-center gap-2 sm:text-right', it.state === 'ok' ? 'text-success' : it.state === 'problem' ? 'text-danger-ink' : 'text-ink-muted')}>
             {it.state === 'ok' ? <Check className="size-4 shrink-0" /> : <Info className="size-4 shrink-0" />}{it.detail}
           </dd>
@@ -388,6 +391,7 @@ export function HealthPage() {
         actions={<Button variant="secondary" loading={busy} onClick={run}>Check again</Button>}
       />
       <Card className="px-5 py-4"><HealthList report={report} /></Card>
+      <BackupPanel onSaved={run} />
     </>
   )
 }

@@ -1,4 +1,4 @@
-import { ROLE_PERMISSIONS } from '@/config/permissions'
+import { hasPermission } from '@/config/userRoles'
 import { mockNotifications } from '@/mocks/notifications'
 import { mockUsers } from '@/mocks/users'
 import type { Permission, User } from '@/types/auth'
@@ -70,7 +70,7 @@ export interface Announcement extends AnnouncementContent {
 }
 
 const KEY = 'bmis.announcements'
-const can = (u: User, p: Permission) => !!ROLE_PERMISSIONS[u.roleId]?.includes(p) || !!u.extraPermissions?.includes(p)
+const can = (u: User, p: Permission) => hasPermission(u, p)
 const iso = (d: string) => new Date(`${d}T08:00:00+08:00`).toISOString()
 
 /** Sample announcements that were shown before this module existed (marked as samples). */

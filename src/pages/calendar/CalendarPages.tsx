@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronRight, Plus } from '@/icons'
 import { useAuth } from '@/auth/useAuth'
@@ -12,7 +12,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { Card, Panel } from '@/components/ui/Panel'
 import { useStickyState } from '@/hooks/useStickyState'
 import {
-  APPOINTMENT_STATUS_LABEL, APPOINTMENT_TYPES, dateLong, hearingsFor, isOpen, listMyAppointments, runAppointmentJobs, type Appointment,
+  APPOINTMENT_STATUS_LABEL, APPOINTMENT_TYPES, dateLong, hearingsFor, isOpen, listAppointments, listMyAppointments, runAppointmentJobs, type Appointment,
 } from '@/services/appointmentService'
 import { HOLIDAY_TYPE_LABEL, closureList, holidayList, type Closure, type Holiday, type HolidayType } from '@/services/calendarData'
 import { addClosure, calendarEntries, cancelClosure, removeHoliday, runCalendarJobs, saveHoliday, type CalendarEntry } from '@/services/calendarService'
@@ -231,21 +231,49 @@ type Item = { key: string; date: string; title: string; sub: string; mine: boole
 
 export function MyCalendarPage() {
   const { user } = useAuth()
-  const [apps, setApps] = useState<Appointment[] | null>(null)
+  const load = useCallback(async (): Promise<Item[]> => {
+    if (!user) return []
+    const today = manilaToday()
+    const apps = await listMyAppointments(user).catch(() => [] as Appointment[])
+    return [
+      ...apps.filter((a) => a.date && isOpen(a) && a.date >= today).map((a) => ({ key: a.id, date: a.date, title: APPOINTMENT_TYPES[a.kind].label, sub: `${formatTime(a.time)} · Barangay 181 Hall`, mine: true, to: `/my/appointments/${a.id}`, tone: 'info' as const, label: APPOINTMENT_STATUS_LABEL[a.status] })),
+      ...hearingsFor(user).filter((h) => h.date >= today).map((h) => ({ key: h.id, date: h.date, title: 'Barangay hearing', sub: `${formatTime(h.time)} · ${h.place}`, mine: true, to: `/my/complaints/${h.caseId}`, tone: 'info' as const, label: 'Scheduled' })),
+    ]
+  }, [user])
+  return <PersonalCalendar load={load} mineLabel="My appointment" />
+}
+
+/** The Punong Barangay's own calendar: same layout as the resident's, with the mediations and visits assigned to them. */
+export function OfficialCalendarPage() {
+  const { user } = useAuth()
+  const load = useCallback(async (): Promise<Item[]> => {
+    if (!user) return []
+    const today = manilaToday()
+    const apps = await listAppointments(user).catch(() => [])
+    return [
+      ...apps.filter((a) => a.date && isOpen(a) && a.date >= today && a.assignedTo === user.id).map((a) => ({ key: a.id, date: a.date, title: APPOINTMENT_TYPES[a.kind].label, sub: [formatTime(a.time), a.residentName, 'Barangay 181 Hall'].filter(Boolean).join(' · '), mine: true, to: `/appointments/${a.id}`, tone: 'info' as const, label: APPOINTMENT_STATUS_LABEL[a.status] })),
+      ...hearingsFor(user).filter((h) => h.date >= today && h.participants.includes(user.id)).map((h) => ({ key: h.id, date: h.date, title: h.label, sub: `${formatTime(h.time)} · ${h.caseNo} · ${h.place}`, mine: true, to: `/cases/${h.caseId}`, tone: 'info' as const, label: 'Scheduled' })),
+    ]
+  }, [user])
+  return <PersonalCalendar load={load} mineLabel="My schedule" staff />
+}
+
+function PersonalCalendar({ load, mineLabel, staff }: { load: () => Promise<Item[]>; mineLabel: string; staff?: boolean }) {
+  const { user } = useAuth()
+  const [own, setOwn] = useState<Item[] | null>(null)
   const [view, setView] = useStickyState<'list' | 'month'>('view', 'list')
   const [month, setMonth] = useState(manilaToday().slice(0, 7))
   const [picked, setPicked] = useState<string | null>(null)
   const [params] = useSearchParams()
   const [openKey, setOpenKey] = useState<string | null>(() => params.get('item'))
   useEffect(() => { const k = params.get('item'); if (k) window.setTimeout(() => document.getElementById(`cal-${k}`)?.scrollIntoView({ block: 'center' }), 50) }, [params])
-  useEffect(() => { runAppointmentJobs(); runCalendarJobs(); if (user) listMyAppointments(user).then(setApps).catch(() => setApps([])) }, [user])
+  useEffect(() => { runAppointmentJobs(); runCalendarJobs(); void load().then(setOwn) }, [load])
   if (!user) return null
   const today = manilaToday()
   const horizon = addDays(today, 120)
   const items: Item[] = [
-    ...(apps ?? []).filter((a) => a.date && isOpen(a) && a.date >= today).map((a) => ({ key: a.id, date: a.date, title: APPOINTMENT_TYPES[a.kind].label, sub: `${formatTime(a.time)} · Barangay 181 Hall`, mine: true, to: `/my/appointments/${a.id}`, tone: 'info' as const, label: APPOINTMENT_STATUS_LABEL[a.status] })),
-    ...hearingsFor(user).filter((h) => h.date >= today).map((h) => ({ key: h.id, date: h.date, title: 'Barangay hearing', sub: `${formatTime(h.time)} · ${h.place}`, mine: true, to: `/my/complaints/${h.caseId}`, tone: 'info' as const, label: 'Scheduled' })),
-    ...calendarEntries(today, horizon).map((e) => ({ key: e.id, date: e.date, title: e.title, sub: e.kind === 'event' ? `${e.time ? `${formatTime(e.time)} · ` : ''}${e.detail}` : e.detail, mine: false, to: e.link, detail: e.kind !== 'event' ? e.detail : undefined, tone: (e.hallClosed ? 'neutral' : 'success') as Item['tone'], label: KIND_LABEL[e.kind] })),
+    ...(own ?? []),
+    ...calendarEntries(today, horizon).map((e) => ({ key: e.id, date: e.date, title: e.title, sub: e.kind === 'event' ? `${e.time ? `${formatTime(e.time)} · ` : ''}${e.detail}` : e.detail, mine: false, to: staff && e.kind === 'event' ? `/announcements/${e.id}` : e.link, detail: e.kind !== 'event' ? e.detail : undefined, tone: (e.hallClosed ? 'neutral' : 'success') as Item['tone'], label: KIND_LABEL[e.kind] })),
   ].sort((a, b) => a.date.localeCompare(b.date))
   const shown = view === 'month' ? items.filter((i) => (picked ? i.date === picked : i.date.startsWith(month))) : items.slice(0, 30)
   return (
@@ -255,8 +283,8 @@ export function MyCalendarPage() {
       <div role="tablist" className="mb-4 flex gap-1.5">
         {([['list', 'Upcoming'], ['month', 'Month']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`h-12 rounded-[var(--radius-control)] px-5 text-[length:calc(16px*var(--fs))] font-semibold ${view === k ? 'bg-navy-900 text-white' : 'border border-line bg-surface text-navy-900'}`}>{l}</button>)}
       </div>
-      {view === 'month' && <ResidentMonth month={month} setMonth={(m) => { setMonth(m); setPicked(null) }} items={items} picked={picked} onPick={setPicked} />}
-      {apps === null ? <div className="h-32 animate-pulse rounded-[var(--radius-card)] bg-surface" /> : shown.length === 0 ? <Card><EmptyState title={view === 'month' ? 'Nothing on this day' : 'Nothing coming up'} /></Card> : (
+      {view === 'month' && <ResidentMonth month={month} setMonth={(m) => { setMonth(m); setPicked(null) }} items={items} picked={picked} onPick={setPicked} mineLabel={mineLabel} />}
+      {own === null ? <div className="h-32 animate-pulse rounded-[var(--radius-card)] bg-surface" /> : shown.length === 0 ? <Card><EmptyState title={view === 'month' ? 'Nothing on this day' : 'Nothing coming up'} /></Card> : (
         <Card className="overflow-hidden">
           <ul className="divide-y divide-line-soft">
             {shown.map((i) => {
@@ -267,7 +295,7 @@ export function MyCalendarPage() {
                     <span className="text-[length:calc(13.5px*var(--fs))] font-semibold uppercase">{new Date(`${i.date}T12:00:00+08:00`).toLocaleDateString('en-US', { month: 'short', timeZone: 'Asia/Manila' })}</span>
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[length:calc(13.5px*var(--fs))] font-semibold tracking-wide text-ink-nav uppercase">{i.mine ? 'My appointment' : 'Barangay'}</span>
+                    <span className="block text-[length:calc(13.5px*var(--fs))] font-semibold tracking-wide text-ink-nav uppercase">{i.mine ? mineLabel : 'Barangay'}</span>
                     <span className="block text-[length:calc(17px*var(--fs))] font-semibold break-words text-navy-900">{i.title}</span>
                     <span className="block text-[length:calc(15.5px*var(--fs))] break-words text-ink-nav">{i.sub}</span>
                     {openKey === i.key && i.detail && <span className="mt-1 block text-[length:calc(15.5px*var(--fs))] text-navy-900">{i.detail}</span>}
@@ -286,7 +314,7 @@ export function MyCalendarPage() {
   )
 }
 
-function ResidentMonth({ month, setMonth, items, picked, onPick }: { month: string; setMonth: (m: string) => void; items: Item[]; picked: string | null; onPick: (d: string | null) => void }) {
+function ResidentMonth({ month, setMonth, items, picked, onPick, mineLabel }: { mineLabel: string; month: string; setMonth: (m: string) => void; items: Item[]; picked: string | null; onPick: (d: string | null) => void }) {
   const first = `${month}-01`
   const lead = new Date(`${first}T12:00:00+08:00`).getUTCDay()
   const days: string[] = []
@@ -307,7 +335,7 @@ function ResidentMonth({ month, setMonth, items, picked, onPick }: { month: stri
           const mine = items.some((x) => x.date === d && x.mine)
           const pub = items.some((x) => x.date === d && !x.mine)
           return (
-            <button key={d} type="button" onClick={() => onPick(picked === d ? null : d)} aria-label={`${dateLong(d)}${mine ? ', my appointment' : ''}${pub ? ', barangay event or closure' : ''}`}
+            <button key={d} type="button" onClick={() => onPick(picked === d ? null : d)} aria-label={`${dateLong(d)}${mine ? `, ${mineLabel.toLowerCase()}` : ''}${pub ? ', barangay event or closure' : ''}`}
               className={`flex min-h-12 flex-col items-center justify-center rounded-[var(--radius-control)] ${picked === d ? 'bg-navy-900 text-white' : d === today ? 'border border-navy-900 text-navy-900' : 'text-navy-900 hover:bg-sky-50'}`}>
               <span className="text-[length:calc(16px*var(--fs))] font-semibold">{Number(d.slice(8))}</span>
               <span className="flex h-2 gap-1">{mine && <span className={`size-2 rounded-full ${picked === d ? 'bg-white' : 'bg-navy-900'}`} />}{pub && <span className={`size-2 rounded-full border-2 ${picked === d ? 'border-white' : 'border-navy-600'}`} />}</span>
@@ -315,7 +343,7 @@ function ResidentMonth({ month, setMonth, items, picked, onPick }: { month: stri
           )
         })}
       </div>
-      <p className="mt-2 flex flex-wrap gap-4 text-[length:calc(14.5px*var(--fs))] text-ink-nav"><span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-navy-900" /> My appointment</span><span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full border-2 border-navy-600" /> Barangay</span></p>
+      <p className="mt-2 flex flex-wrap gap-4 text-[length:calc(14.5px*var(--fs))] text-ink-nav"><span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-navy-900" /> {mineLabel}</span><span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full border-2 border-navy-600" /> Barangay</span></p>
     </Card>
   )
 }

@@ -67,6 +67,7 @@ export interface NavGroup {
  */
 const PERSONNEL_NAV: NavGroup[] = [
   { label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
+  { label: 'My Calendar', icon: CalendarCheck2, path: '/my-calendar', anyOf: ['documents.approve'] },
   { section: 'Resident Records', label: 'Resident Master List', icon: Users, path: '/residents', anyOf: ['residents.view', 'residents.search'] },
   { section: 'Resident Records', label: 'Households', icon: HouseIcon, path: '/residents/households', anyOf: ['residents.view'] },
   { section: 'Resident Records', label: 'Registrations', icon: BadgeCheck, path: '/residents/registrations', anyOf: ['residents.verify', 'residents.override'] },

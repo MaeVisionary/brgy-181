@@ -1,7 +1,9 @@
-import { CheckCircle2, ChevronDown, Download, KeyRound, MoreHorizontal, Pencil, Plus, Search, UserCheck, UserX, X } from '@/icons'
+import { CheckCircle2, ChevronRight, Download, Pencil, Plus, Search, UserCheck, UserX, X } from '@/icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { customRoles, roleName, roleNames, type RoleKey } from '@/config/userRoles'
 import { useAuth } from '@/auth/useAuth'
-import { Button, IconButton } from '@/components/ui/Button'
+import { Button, IconButton, buttonClass } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { FieldLabel, Select, TextInput } from '@/components/ui/Field'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -13,24 +15,22 @@ import { ROLES } from '@/config/permissions'
 import { testAccountByKey } from '@/config/testAccount'
 import { useStickyState } from '@/hooks/useStickyState'
 import { useClearFilters, useUrlFilter } from '@/hooks/useUrlFilter'
-import { ACCOUNT_GROUPS, ACCOUNT_STATUSES, ACCOUNT_STATUS_LABEL, accountRows, accountStatus, filterAccounts, registrationFor, type AccountGroup, type AccountRow, type AccountStatus } from '@/services/accountFilters'
+import { ACCOUNT_GROUPS, ACCOUNT_STATUSES, ACCOUNT_STATUS_LABEL, accountRows, accountStatus, filterAccounts, type AccountGroup, type AccountRow, type AccountStatus } from '@/services/accountFilters'
 import type { RoleId } from '@/types/auth'
 import { cn } from '@/lib/cn'
 import { formatDate, formatDateTime, initials } from '@/lib/format'
 import { residentById } from '@/mocks/residents'
 import { audit } from '@/services/auditService'
 import { getCredential } from '@/services/credentialStore'
-import { sendResetLinkFor } from '@/services/passwordResetService'
 import { ServiceError } from '@/services/mockApi'
 import { listRegistrations } from '@/services/registrationService'
 import { CREATABLE_ROLES, createPersonnelAccount, listUsers, newAccountErrors, setStatus, type NewPersonnelAccount } from '@/services/userService'
 import type { ResidentRegistration } from '@/types/resident'
 import type { User } from '@/types/auth'
-import { ManageUser } from './AdminPages'
 
 /**
- * User Accounts. Desktop (≥1280px): a table with selectable, expandable rows.
- * Smaller screens: a list of account cards with the same details and actions.
+ * User Accounts: a list only. Desktop (≥1280px) shows a table, smaller screens a list of
+ * accounts. Opening one goes to its own page (UserAccountPage), where it is viewed and edited.
  * Status changes, password resets and role requests go through the existing
  * services (administrator only, logged); bulk status changes are confirmed first.
  */
@@ -38,10 +38,11 @@ import { ManageUser } from './AdminPages'
 type Group = AccountGroup
 type Row = AccountRow
 
-const STATUS: Record<AccountStatus, { label: string; tone: 'success' | 'danger' | 'warning' | 'neutral' }> = {
+export const ACCOUNT_STATUS_STYLE: Record<AccountStatus, { label: string; tone: 'success' | 'danger' | 'warning' | 'neutral' }> = {
   active: { label: ACCOUNT_STATUS_LABEL.active, tone: 'success' },
   inactive: { label: ACCOUNT_STATUS_LABEL.inactive, tone: 'neutral' },
   pending: { label: ACCOUNT_STATUS_LABEL.pending, tone: 'warning' },
+  archived: { label: ACCOUNT_STATUS_LABEL.archived, tone: 'neutral' },
 }
 const VERIFICATION: Record<ResidentRegistration['status'], string> = {
   auto_approved: 'Verified (records matched)',
@@ -64,25 +65,23 @@ export function UsersPage() {
   // Filters live in the address (?group=…&status=…&role=…), so dashboard cards open the same filtered list and refresh keeps it.
   const [group, setGroup] = useUrlFilter<Group>('group', 'all', ACCOUNT_GROUPS)
   const [statusF, setStatusF] = useUrlFilter<AccountStatus | 'all'>('status', 'all', ['all', ...ACCOUNT_STATUSES])
-  const roleIds = Object.keys(ROLES) as RoleId[]
+  const roleIds: RoleKey[] = [...(Object.keys(ROLES) as RoleId[]), ...customRoles().map((r) => r.id)]
   const clearFilters = useClearFilters()
-  const [role, setRole] = useUrlFilter<RoleId | ''>('role', '', ['', ...roleIds])
+  const [role, setRole] = useUrlFilter<RoleKey | ''>('role', '', ['', ...roleIds])
   const [query, setQuery] = useStickyState('query', '')
-  const [open, setOpen] = useState<{ id: string; edit: boolean } | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [confirm, setConfirm] = useState<null | { kind: 'activate' | 'deactivate'; ids: string[] }>(null)
   const [busy, setBusy] = useState(false)
   const [adding, setAdding] = useState(false)
 
   const accounts: Row[] = useMemo(() => accountRows(users), [users])
-  const regFor = (u: User) => registrationFor(u, regs)
-  const statusOf = (u: Row) => STATUS[accountStatus(u, regs)]
+  const statusOf = (u: Row) => ACCOUNT_STATUS_STYLE[accountStatus(u, regs)]
   const contactOf = (u: User) => (u.roleId === 'resident' ? (u.residentId ? residentById(u.residentId)?.contactNo : undefined) : u.contactNo) || ''
   const residentNoOf = (u: User) => (u.residentId ? residentById(u.residentId)?.residentNo : undefined) ?? ''
 
   const q = query.trim().toLowerCase()
   const digits = q.replace(/\D/g, '')
-  const matches = (u: Row) => !q || [u.fullName, u.username, u.email, u.position, ROLES[u.roleId].name, u.accountNo ?? '', residentNoOf(u)].some((x) => x.toLowerCase().includes(q))
+  const matches = (u: Row) => !q || [u.fullName, u.username, u.email, u.position, roleNames(u).join(' '), u.accountNo ?? '', residentNoOf(u)].some((x) => x.toLowerCase().includes(q))
     || (digits.length >= 4 && contactOf(u).replace(/\D/g, '').includes(digits))
   const filtered = filterAccounts(accounts, { group, status: statusF, role }, regs)
   const shown = filtered.filter(matches)
@@ -94,24 +93,15 @@ export function UsersPage() {
   // New filter or search: back to the first page, nothing expanded.
   // Not on the first render: coming Back to this page keeps its page number.
   const firstRun = useRef(true)
-  useEffect(() => { if (firstRun.current) { firstRun.current = false; return } paged.setPage(0); setOpen(null) }, [group, statusF, role, q]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (firstRun.current) { firstRun.current = false; return } paged.setPage(0) }, [group, statusF, role, q]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const changeable = (u: Row) => !u.test && u.id !== me?.id
+  const changeable = (u: Row) => !u.test && !u.archivedAt && u.id !== me?.id
   const pageIds = paged.slice.map((u) => u.id)
   const allOnPage = pageIds.length > 0 && pageIds.every((id) => selected.has(id))
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const togglePage = () => setSelected((s) => { const n = new Set(s); for (const id of pageIds) if (allOnPage) n.delete(id); else n.add(id); return n })
   const picked = accounts.filter((u) => selected.has(u.id))
 
-  // Personnel never see or set a password: the owner gets a single-use link at their registered e-mail.
-  const reset = async (u: Row) => {
-    setErr(null)
-    try { await sendResetLinkFor(u.id, me!); setToast(`Reset link sent to ${u.email}. It works once and expires in 15 minutes.`) } catch (e) { setErr(e instanceof ServiceError ? e.message : 'The link could not be sent. Please try again.') }
-  }
-  const run = async (fn: () => Promise<unknown>) => {
-    setErr(null)
-    try { await fn(); await load() } catch (e) { setErr(e instanceof ServiceError ? e.message : 'The change could not be saved. Please try again.') }
-  }
   const applyStatus = async () => {
     if (!confirm || !me) return
     setBusy(true); setErr(null)
@@ -130,7 +120,7 @@ export function UsersPage() {
   const exportSelected = () => {
     if (!me || !picked.length) return
     // Account list only: no passwords, ID numbers or resident details.
-    const rows = [['Name', 'Username', 'Account number', 'Role', 'Email', 'Status'], ...picked.map((u) => [u.fullName, u.username, u.accountNo ?? '', ROLES[u.roleId].name, u.email, statusOf(u).label])]
+    const rows = [['Name', 'Username', 'Account number', 'Role', 'Email', 'Status'], ...picked.map((u) => [u.fullName, u.username, u.accountNo ?? '', roleNames(u).join('; '), u.email, statusOf(u).label])]
     const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n')
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' }))
@@ -140,23 +130,8 @@ export function UsersPage() {
     audit(me, 'Exported accounts', 'User accounts', `${picked.length} account${picked.length === 1 ? '' : 's'}`)
     setToast(`Exported ${picked.length} account${picked.length === 1 ? '' : 's'}.`)
   }
-  const statusAction = (u: Row) => u.status === 'active'
-    ? { label: 'Deactivate account', icon: <UserX />, danger: true, onSelect: () => setConfirm({ kind: 'deactivate', ids: [u.id] }) }
-    : { label: 'Activate account', icon: <UserCheck />, onSelect: () => setConfirm({ kind: 'activate', ids: [u.id] }) }
-  const menuFor = (u: Row): MenuItem[] => [
-    ...(u.roleId === 'system_admin' || u.test ? [] : [{ label: 'Send password reset link', icon: <KeyRound />, onSelect: () => reset(u) }]),
-    ...(changeable(u) ? [statusAction(u)] : []),
-  ]
-  const isOpen = (u: Row) => open?.id === u.id
-  const expand = (u: Row, edit = false) => setOpen(isOpen(u) && open?.edit === edit ? null : { id: u.id, edit })
-
-  const details = (u: Row) => (
-    <AccountDetails u={u} status={statusOf(u).label} contact={contactOf(u)} residentNo={residentNoOf(u)} reg={u.roleId === 'resident' ? regFor(u) : undefined}>
-      {open?.edit && (u.test ? (
-        <p className="rounded-[var(--radius-control)] border border-line bg-surface px-4 py-3 text-[length:calc(15px*var(--fs))] text-navy-900">Test account for the project team. Its role and permissions are not edited here. Administrator passwords are recovered through Account Recovery with the Punong Barangay's approval.</p>
-      ) : <ManageUser u={u} me={me!} run={run} onReset={() => reset(u)} onSaved={(m) => setToast(m)} hideQuickActions />)}
-    </AccountDetails>
-  )
+  const pageOf = (u: Row) => `/admin/users/${encodeURIComponent(u.id)}`
+  const rolesText = (u: Row) => (u.test ? 'Test account' : roleNames(u).join(', '))
 
   return (
     <>
@@ -193,15 +168,15 @@ export function UsersPage() {
             <option value="all">All statuses ({statusCount('all')})</option>
             {ACCOUNT_STATUSES.map((st) => <option key={st} value={st}>{ACCOUNT_STATUS_LABEL[st]} ({statusCount(st)})</option>)}
           </Select>
-          <Select aria-label="Filter by role" value={role} onChange={(e) => setRole(e.target.value as RoleId | '')} className={cn('h-12 xl:w-[220px]', role && 'border-navy-900 font-semibold')}>
+          <Select aria-label="Filter by role" value={role} onChange={(e) => setRole(e.target.value as RoleKey | '')} className={cn('h-12 xl:w-[220px]', role && 'border-navy-900 font-semibold')}>
             <option value="">All roles</option>
-            {roleIds.map((r) => <option key={r} value={r}>{ROLES[r].name}</option>)}
+            {roleIds.map((r) => <option key={r} value={r}>{roleName(r)}</option>)}
           </Select>
         </div>
       </div>
       {filtersOn && (
         <p role="status" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[length:calc(15.5px*var(--fs))] text-navy-900">
-          <span>Showing <strong>{shown.length}</strong> of {accounts.length} accounts{statusF !== 'all' ? ` · ${ACCOUNT_STATUS_LABEL[statusF]}` : ''}{role ? ` · ${ROLES[role].name}` : ''}{group !== 'all' ? ` · ${group === 'residents' ? 'Residents' : 'Barangay Personnel'}` : ''}</span>
+          <span>Showing <strong>{shown.length}</strong> of {accounts.filter((u) => statusF === 'archived' || !u.archivedAt).length} accounts{statusF !== 'all' ? ` · ${ACCOUNT_STATUS_LABEL[statusF]}` : ''}{role ? ` · ${roleName(role)}` : ''}{group !== 'all' ? ` · ${group === 'residents' ? 'Residents' : 'Barangay Personnel'}` : ''}</span>
           <button type="button" onClick={clearFilters} className="inline-flex min-h-11 items-center font-semibold text-info hover:underline">Clear filters</button>
         </p>
       )}
@@ -235,38 +210,26 @@ export function UsersPage() {
               <tbody>
                 {paged.slice.map((u) => {
                   const st = statusOf(u)
-                  return [
-                    <tr key={u.id} className={cn('border-b border-line-soft transition-colors', isOpen(u) ? 'bg-sky-50' : selected.has(u.id) ? 'bg-sky-50/60' : 'hover:bg-surface-muted/60')}>
+                  return (
+                    <tr key={u.id} className={cn('border-b border-line-soft transition-colors', selected.has(u.id) ? 'bg-sky-50/60' : 'hover:bg-surface-muted/60')}>
                       <td className="px-3 py-2 align-middle"><Check label={`Select ${u.fullName}`} checked={selected.has(u.id)} onChange={() => toggle(u.id)} /></td>
                       <td className="px-1 py-2">
-                        <button type="button" aria-expanded={isOpen(u)} aria-controls={`acct-${u.id}`} onClick={() => expand(u)} className="flex min-h-11 w-full items-center gap-2 rounded-[var(--radius-control)] px-2 text-left hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-navy-600">
-                          <ChevronDown className={cn('size-5 shrink-0 text-ink-nav transition-transform', !isOpen(u) && '-rotate-90')} />
+                        <Link to={pageOf(u)} className="flex min-h-11 w-full items-center gap-2 rounded-[var(--radius-control)] px-2 text-left hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-navy-600">
                           <Avatar name={u.fullName} />
                           <span className="min-w-0 leading-snug">
                             <span className="block font-semibold [overflow-wrap:anywhere] text-navy-900">{u.fullName}</span>
                             <span className="block text-[length:calc(14px*var(--fs))] [overflow-wrap:anywhere] text-ink-nav 2xl:hidden">{u.username}</span>
                           </span>
-                        </button>
+                        </Link>
                       </td>
                       <td className="hidden px-3 py-2 [overflow-wrap:anywhere] text-navy-900 2xl:table-cell">{u.username}</td>
-                      <td className="px-3 py-2 text-navy-900">{u.test ? 'Test account' : ROLES[u.roleId].name}</td>
+                      <td className="px-3 py-2 text-navy-900">{rolesText(u)}</td>
                       <td className="px-3 py-2 leading-snug [overflow-wrap:anywhere] text-navy-900">{u.email}<span className="block text-[length:calc(14px*var(--fs))] text-ink-nav 2xl:hidden">{contactOf(u) || `Contact: ${NOT_ON_FILE.toLowerCase()}`}</span></td>
                       <td className="hidden px-3 py-2 text-navy-900 2xl:table-cell">{contactOf(u) || <span className="text-ink-nav">{NOT_ON_FILE}</span>}</td>
                       <td className="px-3 py-2"><StatusLabel status={st.label} tone={st.tone} /></td>
-                      <td className="px-3 py-2">
-                        <span className="flex justify-end gap-0.5">
-                          <IconButton label={`Edit ${u.fullName}`} onClick={() => expand(u, true)} className={cn(isOpen(u) && open?.edit && 'bg-sky-100')}><Pencil /></IconButton>
-                          <RowMenu label={`More actions for ${u.fullName}`} items={menuFor(u)} />
-                        </span>
-                      </td>
-                    </tr>,
-                    isOpen(u) && (
-                      <tr key={`${u.id}-d`} id={`acct-${u.id}`} className="border-b border-line-soft bg-sky-50/50">
-                        <td />
-                        <td colSpan={7} className="px-3 pt-1 pb-5">{details(u)}</td>
-                      </tr>
-                    ),
-                  ]
+                      <td className="px-3 py-2 text-right"><Link to={pageOf(u)} aria-label={`Edit ${u.fullName}`} className={buttonClass('secondary', 'sm')}><Pencil className="size-4" /> Edit</Link></td>
+                    </tr>
+                  )
                 })}
               </tbody>
             </table>
@@ -276,30 +239,23 @@ export function UsersPage() {
               {paged.slice.map((u) => {
                 const st = statusOf(u)
                 return (
-                  <li key={u.id} className={cn('px-4 py-3', (isOpen(u) || selected.has(u.id)) && 'bg-sky-50/60')}>
-                    <div className="flex items-start gap-3">
-                      <Check label={`Select ${u.fullName}`} checked={selected.has(u.id)} onChange={() => toggle(u.id)} />
-                      <div className="min-w-0 flex-1 pt-1.5">
-                        <p className="text-[length:calc(17px*var(--fs))] leading-snug font-semibold break-words text-navy-900">{u.fullName}</p>
-                        <p className="text-[length:calc(15.5px*var(--fs))] text-ink-nav">{u.test ? 'Test account' : ROLES[u.roleId].name}</p>
-                        <span className="mt-1.5 inline-flex"><StatusLabel status={st.label} tone={st.tone} /></span>
-                      </div>
-                    </div>
-                    <div className="mt-3 grid grid-cols-[1fr_1fr_auto] gap-2 pl-[52px]">
-                      <Button size="sm" variant="secondary" aria-expanded={isOpen(u) && !open?.edit} onClick={() => expand(u)} icon={<ChevronDown className={cn('transition-transform', !(isOpen(u) && !open?.edit) && '-rotate-90')} />}>
-                        Details
-                      </Button>
-                      <Button size="sm" variant="secondary" icon={<Pencil />} aria-expanded={isOpen(u) && !!open?.edit} onClick={() => expand(u, true)}>Edit</Button>
-                      <RowMenu label={`More actions for ${u.fullName}`} items={menuFor(u)} bordered />
-                    </div>
-                    {isOpen(u) && <div id={`acct-${u.id}`} className="mt-3">{details(u)}</div>}
+                  <li key={u.id} className={cn('flex items-center gap-1 py-1 pl-2', selected.has(u.id) && 'bg-sky-50/60')}>
+                    <Check label={`Select ${u.fullName}`} checked={selected.has(u.id)} onChange={() => toggle(u.id)} />
+                    <Link to={pageOf(u)} className="flex min-h-[64px] min-w-0 flex-1 items-center gap-3 py-2 pr-3 active:bg-surface-muted">
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[length:calc(17px*var(--fs))] leading-snug font-semibold break-words text-navy-900">{u.fullName}</span>
+                        <span className="block text-[length:calc(15.5px*var(--fs))] text-ink-nav">{rolesText(u)}</span>
+                        <span className="mt-1 inline-flex"><StatusLabel status={st.label} tone={st.tone} /></span>
+                      </span>
+                      <ChevronRight className="size-4 shrink-0 text-ink-subtle" />
+                    </Link>
                   </li>
                 )
               })}
             </ul>
           </>
         )}
-        <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={(p) => { paged.setPage(p); setOpen(null) }} noun="accounts" />
+        <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onPage={paged.setPage} noun="accounts" />
       </Card>
 
       {confirm && (
@@ -349,38 +305,8 @@ function Check({ label, checked, onChange }: { label: string; checked: boolean; 
   )
 }
 
-interface MenuItem { label: string; icon: React.ReactNode; onSelect: () => void; danger?: boolean }
-
-function RowMenu({ label, items, bordered }: { label: string; items: MenuItem[]; bordered?: boolean }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const off = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    document.addEventListener('mousedown', off)
-    document.addEventListener('keydown', esc)
-    return () => { document.removeEventListener('mousedown', off); document.removeEventListener('keydown', esc) }
-  }, [open])
-  if (!items.length) return null
-  return (
-    <div ref={ref} className="relative">
-      <IconButton label={label} variant={bordered ? 'secondary' : 'ghost'} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}><MoreHorizontal /></IconButton>
-      {open && (
-        <div role="menu" aria-label={label} className="absolute right-0 z-30 mt-1 w-60 overflow-hidden rounded-[var(--radius-control)] border border-line bg-surface py-1 shadow-[0_8px_24px_rgba(0,33,50,0.15)]">
-          {items.map((it) => (
-            <button key={it.label} type="button" role="menuitem" onClick={() => { setOpen(false); it.onSelect() }} className={cn('flex min-h-11 w-full items-center gap-3 px-4 text-left text-[length:calc(15.5px*var(--fs))] font-semibold hover:bg-surface-muted [&_svg]:size-5 [&_svg]:shrink-0', it.danger ? 'text-danger-ink' : 'text-navy-900')}>
-              {it.icon} {it.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** Expanded details: only fields the system actually holds; missing ones say so. */
-function AccountDetails({ u, status, contact, residentNo, reg, children }: { u: Row; status: string; contact: string; residentNo: string; reg?: ResidentRegistration; children?: React.ReactNode }) {
+/** Details of one account: only fields the system actually holds; missing ones say so. */
+export function AccountDetails({ u, status, contact, residentNo, reg }: { u: Row; status: string; contact: string; residentNo: string; reg?: ResidentRegistration }) {
   const resident = u.residentId ? residentById(u.residentId) : undefined
   const cred = getCredential(u.id)
   const password = cred?.mustChange ? 'Must be changed at next sign-in' : testAccountByKey(u.id) || cred ? 'Set by the account owner' : 'Not set yet (setup link sent)'
@@ -395,6 +321,7 @@ function AccountDetails({ u, status, contact, residentNo, reg, children }: { u: 
   const about: [string, string][] = u.roleId === 'resident'
     ? [
         ['Full name', u.fullName],
+        ['Username', u.username],
         ['Resident number', residentNo || NOT_ON_FILE],
         ['Email', u.email],
         ['Contact number', contact || NOT_ON_FILE],
@@ -403,18 +330,16 @@ function AccountDetails({ u, status, contact, residentNo, reg, children }: { u: 
       ]
     : [
         ['Full name', u.fullName],
-        ['Role', u.test ? 'Test account (all levels)' : ROLES[u.roleId].name],
+        ['Username', u.username],
+        ['Roles', u.test ? 'Test account (all levels)' : roleNames(u).join(', ')],
         ['Responsibility', official ? `${official.position} (barangay records)` : u.position],
         ['Email', u.email],
         ['Contact number', contact || NOT_ON_FILE],
       ]
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <DetailSection title={u.roleId === 'resident' ? 'Resident' : 'Barangay Personnel'} rows={about} />
-        <DetailSection title="Account" rows={account} />
-      </div>
-      {children}
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <DetailSection title={u.roleId === 'resident' ? 'Resident' : 'Barangay Personnel'} rows={about} />
+      <DetailSection title="Account" rows={account} />
     </div>
   )
 }

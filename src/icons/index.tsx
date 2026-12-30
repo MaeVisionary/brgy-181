@@ -12,6 +12,7 @@
  */
 import type { ComponentType, CSSProperties } from 'react'
 import {
+  Archive as PhArchive,
   ArrowCounterClockwise,
   ArrowLeft as PhArrowLeft,
   ArrowRight as PhArrowRight,
@@ -226,6 +227,7 @@ export const EyeOff = mark(EyeSlash)
 export const KeyRound = mark(Key)
 export const Lock = mark(LockSimple)
 export const Save = mark(FloppyDisk)
+export const Archive = mark(PhArchive)
 export const Printer = mark(PhPrinter)
 export const Download = mark(DownloadSimple)
 export const Upload = mark(UploadSimple)

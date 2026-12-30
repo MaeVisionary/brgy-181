@@ -1,5 +1,5 @@
 import { ABANDONED_UPLOAD_HOURS, MAX_TRANSACTION_BYTES } from '@/config/uploads'
-import { ROLE_PERMISSIONS } from '@/config/permissions'
+import { hasPermission } from '@/config/userRoles'
 import { sanitizeName, sha256 } from '@/lib/uploads'
 import type { Permission, User } from '@/types/auth'
 import { audit } from './auditService'
@@ -38,6 +38,7 @@ interface StorageProvider {
   put(path: string, blob: Blob): Promise<void>
   get(path: string): Promise<Blob | undefined>
   remove(path: string): Promise<void>
+  all(): Promise<{ path: string; blob: Blob }[]>
 }
 
 /** Prototype provider: IndexedDB in this browser. */
@@ -61,6 +62,11 @@ const idb: StorageProvider = (() => {
     put: async (p, b) => { await tx('readwrite', (s) => s.put(b, p)) },
     get: (p) => tx<Blob | undefined>('readonly', (s) => s.get(p) as IDBRequest<Blob | undefined>),
     remove: async (p) => { await tx('readwrite', (s) => s.delete(p)) },
+    all: async () => {
+      const keys = await tx<IDBValidKey[]>('readonly', (s) => s.getAllKeys())
+      const blobs = await tx<Blob[]>('readonly', (s) => s.getAll() as IDBRequest<Blob[]>)
+      return keys.map((k, i) => ({ path: String(k), blob: blobs[i] }))
+    },
   }
 })()
 
@@ -77,9 +83,12 @@ const readMeta = (): StoredFile[] => {
 }
 const writeMeta = (list: StoredFile[]) => localStorage.setItem(META_KEY, JSON.stringify(list))
 
-const can = (u: User, p: Permission) => !!ROLE_PERMISSIONS[u.roleId]?.includes(p) || !!u.extraPermissions?.includes(p)
+const can = (u: User, p: Permission) => hasPermission(u, p)
 /** Staff who may open resident documents for their work. */
 const isReviewer = (u: User) => can(u, 'residents.verify') || can(u, 'documents.process') || can(u, 'documents.approve')
+
+/** Every stored file (backup only). */
+export const allFiles = () => provider.all()
 
 export function recordFailedUpload() {
   try {
