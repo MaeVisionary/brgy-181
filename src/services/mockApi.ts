@@ -1,9 +1,13 @@
 import { APP_CONFIG } from '@/config/app'
 
+let sync = { before: () => {}, after: () => {} }
+/** recordStore: take in what another tab saved before a call, save the change after it. */
+export function setRecordSync(hooks: typeof sync) { sync = hooks }
+
 /**
  * Simulates an async API call against in-memory mock data.
  * In the integration phase each service function swaps this for a real fetch.
- * Mock changes live in memory only and reset on page reload.
+ * Document requests, cases and notifications are kept on this device (recordStore).
  */
 export function mockRequest<T>(produce: () => T): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -14,7 +18,10 @@ export function mockRequest<T>(produce: () => T): Promise<T> {
         return
       }
       try {
-        resolve(structuredClone(produce()))
+        sync.before()
+        const result = structuredClone(produce())
+        sync.after()
+        resolve(result)
       } catch (err) {
         reject(err)
       }

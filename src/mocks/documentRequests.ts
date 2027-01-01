@@ -31,6 +31,11 @@ export function nextReference(typeId: DocumentTypeId): string {
   return `${PREFIX[typeId]}-2026-${String(300 + seq).padStart(4, '0')}`
 }
 
+/** After saved requests are loaded: numbers already given out are never used again. */
+export function continueReferencesAfter(refs: string[]) {
+  seq = Math.max(seq, ...refs.map((r) => (Number(r.split('-').pop()) || 0) - 300))
+}
+
 const ev = (status: DocumentStatus, daysAgo: number, hour: number, byUserId: string, byRole: RoleId, action: string, remarks?: string): StatusEvent => ({
   status,
   at: isoDaysAgo(daysAgo, hour),

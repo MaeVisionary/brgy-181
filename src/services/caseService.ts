@@ -10,7 +10,7 @@ import type { CaseStage, Hearing, HearingKind, KPCase, Availability, Availabilit
 import { ServiceError, mockRequest } from './mockApi'
 
 /**
- * Katarungang Pambarangay cases (SAMPLE DATA, in memory).
+ * Katarungang Pambarangay cases (SAMPLE DATA, kept on this device by recordStore).
  * Stage changes follow the documented process; the backend must enforce them again.
  */
 

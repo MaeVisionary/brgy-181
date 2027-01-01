@@ -11,6 +11,9 @@ import { addIssueNote, assignIssue, listIssues, setIssueStatus, submitConcern } 
 import { actOnBorrowing, requestBorrowing } from '@/services/equipmentService'
 import { mockBorrowings, mockEquipment } from '@/mocks/equipment'
 import { saveUpload } from '@/services/fileStore'
+import { restoreCases, startSavingRecords } from '@/services/recordStore'
+import { mockCases } from '@/mocks/cases'
+import { mockNotifications } from '@/mocks/notifications'
 import { decideId, getIdOnFile, stateOf, submitReplacementId } from '@/services/identityService'
 import { manilaToday, nextDate } from '@/services/schedulingService'
 import { isWorkingDay } from '@/services/serviceStandardService'
@@ -142,7 +145,7 @@ async function run() {
         respondents: [{ residentId: r.id, name: `${r.firstName} ${r.lastName}`, address: `${r.houseNo} ${r.street}, Gagalangin, Tondo, Manila`, contactNo: r.contactNo }],
       }, actor(maria), me(maria))
       const go = async (to: string, who: User, hearingAt: string | null = null) => {
-        const s = stepsFor(c, actor(who)).find((x) => x.to === to) ?? stepsFor((await import('@/mocks/cases')).mockCases.find((x) => x.id === c.id)!, actor(who)).find((x) => x.to === to)
+        const s = stepsFor(c, actor(who)).find((x) => x.to === to) ?? stepsFor(mockCases.find((x) => x.id === c.id)!, actor(who)).find((x) => x.to === to)
         if (s) await applyStep(c.id, s, '', hearingAt, actor(who))
       }
       await go('under_review', sec)
@@ -151,7 +154,13 @@ async function run() {
       await assignCase(c.id, [kag.id], actor(sec))
       // The assigned Kagawad opens the case record (record access is logged).
       audit(kag, `Opened assigned case ${c.caseNo}`, 'Cases', `${c.caseNo} · demo`)
+      // Same ids on every start, so work saved on the demo case (and links to it) still match.
+      const made = mockCases.find((x) => x.id === c.id)!
+      made.id = 'case-demo-1'
+      made.hearings.forEach((h, i) => { h.id = `hr-demo-${i + 1}` })
+      for (const n of mockNotifications) if (n.link?.endsWith(`/${c.id}`)) n.link = n.link.replace(c.id, made.id)
     })
+    restoreCases()
 
     // 3. Community concerns from two residents; the Secretary assigns one to a Kagawad, who adds a note.
     await step('concerns', async () => {
@@ -300,6 +309,7 @@ async function run() {
     if (locked) localStorage.removeItem(LOCK)
     cfg.mockLatencyMs = latency
     pauseAuditSaving(false)
+    startSavingRecords()
     window.dispatchEvent(new Event('bmis:notifications-changed'))
   }
 }
@@ -325,7 +335,7 @@ async function demoIdImage(): Promise<File> {
  * demo data. Settings, holidays, passwords and the text size stay.
  */
 export const RECORD_KEYS = [
-  'bmis.appointments', 'bmis.borrowings', 'bmis.equipment', 'bmis.concerns', 'bmis.calendar.closures', 'bmis.calendar.sent', 'bmis.accessRequests',
+  'bmis.documentRequests', 'bmis.cases', 'bmis.notifications', 'bmis.appointments', 'bmis.borrowings', 'bmis.equipment', 'bmis.concerns', 'bmis.calendar.closures', 'bmis.calendar.sent', 'bmis.accessRequests',
   'bmis.idDocuments', 'bmis.files', 'bmis.files.failed', 'bmis.emailLog', 'bmis.idempotency', 'bmis.registrations', 'bmis.registeredUsers',
   'bmis.notificationsDismissed', 'bmis.demoNotificationsRead', 'bmis.resetRequests', 'bmis.removedCases', 'bmis.announcements', 'bmis.accountStore', 'bmis.recoveryRequests', REG_KEY,
 ]

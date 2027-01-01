@@ -17,7 +17,7 @@ import { runPickupChecks } from './pickupService'
 import { ServiceError, mockRequest } from './mockApi'
 
 /**
- * Document requests (MOCK, in memory). Every rule here, workflow steps,
+ * Document requests (MOCK, kept on this device by recordStore). Every rule here, workflow steps,
  * permissions and record ownership, must be enforced again by the backend.
  */
 
@@ -193,6 +193,11 @@ export function applyTransition(
     if (allowed.requiresComplete && missingFields(req).length > 0) {
       throw new ServiceError('incomplete', 'Complete the missing document details first.')
     }
+    // Checked before anything changes, so a refused step leaves the request as it was.
+    if (allowed.by === 'owner' && allowed.to === 'under_review') {
+      const missing = (req.requestedItems ?? []).filter((item) => !extra.files?.[item])
+      if (missing.length) throw new ServiceError('files', `Attach: ${missing.join(', ')}.`)
+    }
     const type = getDocumentType(req.typeId)
     const wf = WORKFLOWS[type.workflow]
     const now = new Date().toISOString()
@@ -209,8 +214,6 @@ export function applyTransition(
     }
     if (allowed.to === 'needs_info') req.requestedItems = extra.requestedItems?.filter(Boolean) ?? []
     if (allowed.by === 'owner' && allowed.to === 'under_review') {
-      const missing = (req.requestedItems ?? []).filter((item) => !extra.files?.[item])
-      if (missing.length) throw new ServiceError('files', `Attach: ${missing.join(', ')}.`)
       for (const [item, file] of Object.entries(extra.files ?? {})) req.requirements[item] = { provided: true, note: `Sent by the requester: ${file}` }
       req.requestedItems = undefined
     }
